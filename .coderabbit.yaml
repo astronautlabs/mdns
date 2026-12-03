@@ -1,0 +1,7 @@
+reviews:
+  pre_merge_checks:
+    # The coverage check wants docstrings on most functions a PR touches,
+    # while the code is meant to explain itself, with comments only for what
+    # names and types cannot say.
+    docstrings:
+      mode: 'off'

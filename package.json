@@ -1,5 +1,5 @@
 {
-  "name": "@astronautlabs/mdns",
+  "name": "@signalk/mdns",
   "version": "1.0.9",
   "description": "Fully featured mDNS and DNS-SD implementation in Typescript",
   "publishConfig": {
@@ -16,7 +16,7 @@
     "url": "https://astronautlabs.com/"
   },
   "bugs": {
-    "url": "https://github.com/astronautlabs/mdns/issues"
+    "url": "https://github.com/SignalK/mdns/issues"
   },
   "contributors": [
     {
@@ -32,11 +32,14 @@
   ],
   "license": "MIT",
   "repository": {
-    "url": "https://github.com/astronautlabs/mdns.git",
-    "type": "git"
+    "type": "git",
+    "url": "git+https://github.com/SignalK/mdns.git"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=22"
+  },
   "devDependencies": {
     "@types/chai": "^4.3.11",
     "@types/chai-as-promised": "^7.1.8",
@@ -62,5 +65,6 @@
     "test": "npm run build && jest --runInBand",
     "test:ci": "npm run build && jest --runInBand --testPathIgnorePatterns=sanity.test.ts",
     "prepublishOnly": "npm run test:ci"
-  }
+  },
+  "homepage": "https://github.com/SignalK/mdns#readme"
 }
