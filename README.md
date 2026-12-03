@@ -9,11 +9,15 @@
 > **[📜 IETF RFC 6763](https://datatracker.ietf.org/doc/html/rfc6763)**  
 > DNS-Based Service Discovery
 
-Fully featured mDNS and DNS-SD implementation in TypeScript, maintained by Signal K as the mDNS library of
-[signalk-server](https://github.com/SignalK/signalk-server). It continues
-[`@astronautlabs/mdns`](https://github.com/astronautlabs/mdns). No native dependencies, works alongside OS-level
-implementations such as Avahi or Bonjour as long as multiple UDP socket listeners are supported on your platform
-(supported in modern macOS, Windows, Linux).
+Fully featured mDNS and DNS-SD implementation in TypeScript. Signal K maintains it as the mDNS library of
+[signalk-server](https://github.com/SignalK/signalk-server), which uses it to announce itself on the boat's network and
+to discover other Signal K servers. It has no native dependencies and works alongside OS-level
+implementations such as Avahi or Bonjour, as long as the platform lets several programs listen on the mDNS port
+(modern Linux, macOS and Windows do).
+
+This package continues [`@astronautlabs/mdns`](https://github.com/astronautlabs/mdns); see [Thanks](#thanks).
+
+Requires Node.js 22 or newer.
 
 ```
 npm install @signalk/mdns
@@ -74,6 +78,25 @@ TXT records:
 * Each key/value pair must be < 255 bytes
 * Total TXT object is < 1300 bytes
 
-# Credits
+## Development
 
-This package continues [Astronaut Labs' `@astronautlabs/mdns`](https://github.com/astronautlabs/mdns), which is based on [Gravity Software's `dnssd.js` package](https://gitlab.com/gravitysoftware/dnssd.js), which itself is based on [David Siegel's `mdns` package](https://github.com/agnat/node_mdns).
+```
+npm install
+npm run build      # compile to dist/
+npm run test:ci    # build and run the tests that need no real network
+npm test           # also runs the sanity tests, which advertise and browse on your network
+```
+
+Pull requests are welcome. Their titles follow [Conventional Commits](https://www.conventionalcommits.org/)
+(`fix: ...`, `feat: ...`), since release-please turns them into the release notes and the next version.
+
+## Thanks
+
+This library would not exist without [Astronaut Labs](https://astronautlabs.com/), who wrote and published
+[`@astronautlabs/mdns`](https://github.com/astronautlabs/mdns) as part of their broadcast suite and released it under
+the MIT license. Thank you to them and to everyone who contributed to it. Signal K took it over to keep developing it
+for boats, and the original license and copyright stay with this code.
+
+Their work in turn builds on [Gravity Software's `dnssd.js`](https://gitlab.com/gravitysoftware/dnssd.js) by Sterling
+DeMille and Thomas Silvestre, which itself is based on [David Siegel's `mdns`](https://github.com/agnat/node_mdns).
+Thanks to all of them.
