@@ -10,20 +10,20 @@
  * @return {string}
  */
 function stringify(val) {
-  if (typeof val === 'string') return JSON.stringify(val.toLowerCase());
+  if (typeof val === 'string') return JSON.stringify(val.toLowerCase())
 
-  if (Array.isArray(val)) return `[${val.map(stringify)}]`;
+  if (Array.isArray(val)) return `[${val.map(stringify)}]`
 
   if (typeof val === 'object' && `${val}` === '[object Object]') {
     const str = Object.keys(val)
       .sort()
-      .map(key => stringify(key) + ':' + stringify(val[key]))
-      .join(',');
+      .map((key) => stringify(key) + ':' + stringify(val[key]))
+      .join(',')
 
-    return `{${str}}`;
+    return `{${str}}`
   }
 
-  return JSON.stringify(val);
+  return JSON.stringify(val)
 }
 
 /**
@@ -33,14 +33,14 @@ function stringify(val) {
  * @return {string} - 32b unsigned hex
  */
 function djb2(str) {
-  let hash = 5381;
-  let i = str.length;
+  let hash = 5381
+  let i = str.length
 
   // hash stays signed 32b with XOR operator
-  while (i) hash = (hash * 33) ^ str.charCodeAt(--i);
+  while (i) hash = (hash * 33) ^ str.charCodeAt(--i)
 
   // coerce to unsigned to get strings without -'s
-  return (hash >>> 0).toString(16);
+  return (hash >>> 0).toString(16)
 }
 
 /**
@@ -48,7 +48,7 @@ function djb2(str) {
  * @return {...*} arguments
  */
 export function hash(...args) {
-  return djb2(stringify(args));
-};
+  return djb2(stringify(args))
+}
 
-hash.stringify = stringify;
+hash.stringify = stringify

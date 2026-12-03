@@ -1,5 +1,5 @@
-let counter = 0;
-const uniqueId = () => ++counter;
+let counter = 0
+const uniqueId = () => ++counter
 
 /**
  * TimerContainer is a convenience wrapper for setting/clearing timers
@@ -43,22 +43,21 @@ export class TimerContainer {
    * @param {object} [context]
    */
   constructor(context?) {
-    this._context = context;
-    this._timers = {};
-    this._lazyTimers  = {};
+    this._context = context
+    this._timers = {}
+    this._lazyTimers = {}
   }
 
-  private _context;
-  private _timers: Record<string, NodeJS.Timeout>;
-  private _lazyTimers: Record<string, NodeJS.Timeout>;
+  private _context
+  private _timers: Record<string, NodeJS.Timeout>
+  private _lazyTimers: Record<string, NodeJS.Timeout>
 
   has(id) {
-    return this._timers.hasOwnProperty(id) || this._lazyTimers.hasOwnProperty(id);
+    return Object.hasOwn(this._timers, id) || Object.hasOwn(this._lazyTimers, id)
   }
 
   count() {
-    return Object.keys(this._timers).length +
-           Object.keys(this._lazyTimers).length;
+    return Object.keys(this._timers).length + Object.keys(this._lazyTimers).length
   }
 
   /**
@@ -69,19 +68,19 @@ export class TimerContainer {
    * @param {number}   delay
    */
   set(...args) {
-    const delay = args.pop();
-    const fn = args.pop();
-    const id = (args.length) ? args.pop() : uniqueId();
+    const delay = args.pop()
+    const fn = args.pop()
+    const id = args.length ? args.pop() : uniqueId()
 
     // clear previous duplicates
-    if (this._timers[id]) this.clear(id);
+    if (this._timers[id]) this.clear(id)
 
     this._timers[id] = setTimeout(() => {
       // remove timer key BERORE running the fn
       // (fn could set another timer with the same id, screwing everything up)
-      delete this._timers[id];
-      fn.call(this._context);
-    }, delay);
+      delete this._timers[id]
+      fn.call(this._context)
+    }, delay)
   }
 
   /**
@@ -93,24 +92,24 @@ export class TimerContainer {
    * @param {number}   delay
    */
   setLazy(...args) {
-    const delay = args.pop();
-    const fn = args.pop();
-    const id = (args.length) ? args.pop() : uniqueId();
+    const delay = args.pop()
+    const fn = args.pop()
+    const id = args.length ? args.pop() : uniqueId()
 
     // expect timer to fire after delay +- 5s fudge factor
     // only fire fn if the timer is firing when it was expected to (not after
     // waking from sleep)
-    const finish = Date.now() + delay + (5 * 1000);
+    const finish = Date.now() + delay + 5 * 1000
 
     // clear previous duplicates
-    if (this._lazyTimers[id]) this.clear(id);
+    if (this._lazyTimers[id]) this.clear(id)
 
     this._lazyTimers[id] = setTimeout(() => {
       // remove timer key BERORE running the fn
       // (fn could set another timer with the same id)
-      delete this._lazyTimers[id];
-      if (Date.now() < finish) fn.call(this._context);
-    }, delay);
+      delete this._lazyTimers[id]
+      if (Date.now() < finish) fn.call(this._context)
+    }, delay)
   }
 
   /**
@@ -119,18 +118,18 @@ export class TimerContainer {
    */
   clear(id?: string) {
     if (!id) {
-      Object.keys(this._timers).forEach(timer => this.clear(timer));
-      Object.keys(this._lazyTimers).forEach(timer => this.clear(timer));
+      Object.keys(this._timers).forEach((timer) => this.clear(timer))
+      Object.keys(this._lazyTimers).forEach((timer) => this.clear(timer))
     }
 
-    if (this._timers.hasOwnProperty(id)) {
-      clearTimeout(this._timers[id]);
-      delete this._timers[id];
+    if (Object.hasOwn(this._timers, id)) {
+      clearTimeout(this._timers[id])
+      delete this._timers[id]
     }
 
-    if (this._lazyTimers.hasOwnProperty(id)) {
-      clearTimeout(this._lazyTimers[id]);
-      delete this._lazyTimers[id];
+    if (Object.hasOwn(this._lazyTimers, id)) {
+      clearTimeout(this._lazyTimers[id])
+      delete this._lazyTimers[id]
     }
   }
 }

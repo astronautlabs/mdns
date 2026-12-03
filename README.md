@@ -28,36 +28,35 @@ npm install @signalk/mdns
 Advertise an HTTP server on port 4321:
 
 ```ts
-import { Advertisement } from '@signalk/mdns';
+import { Advertisement } from '@signalk/mdns'
 
-const ad = new Advertisement('_http._tcp', 4321)
-  .start();
+const ad = new Advertisement('_http._tcp', 4321).start()
 ```
 
 Find all Google Cast compatible devices:
 
 ```ts
-import { Browser } from '@signalk/mdns';
+import { Browser } from '@signalk/mdns'
 
 new Browser('_googlecast._tcp')
-  .on('serviceUp', service => console.log("Device up: ", service))
-  .on('serviceDown', service => console.log("Device down: ", service))
-  .start();
+  .on('serviceUp', (service) => console.log('Device up: ', service))
+  .on('serviceDown', (service) => console.log('Device down: ', service))
+  .start()
 ```
 
 You can also use this library to query multicast DNS as you would unicast DNS using the `MulticastDNS` class.
 
 ```ts
-import { MulticastDNS } from '@signalk/mdns';
-let ipAddress: string = await MulticastDNS.A('myService._http._tcp');
+import { MulticastDNS } from '@signalk/mdns'
+let ipAddress: string = await MulticastDNS.A('myService._http._tcp')
 ```
 
 You can also use `MulticastDNS.query()` to retrieve the records themselves.
 
 ```ts
-import { MulticastDNS, SRVRecord } from '@signalk/mdns';
+import { MulticastDNS, SRVRecord } from '@signalk/mdns'
 
-let { answer, related } = await MulticastDNS.query<SRVRecord>('myService._http._tcp', 'SRV');
+let { answer, related } = await MulticastDNS.query<SRVRecord>('myService._http._tcp', 'SRV')
 // answer: SRVRecord, related: ResourceRecord[]
 ```
 
@@ -66,17 +65,19 @@ let { answer, related } = await MulticastDNS.query<SRVRecord>('myService._http._
 Service type names and TXT records have some specific restrictions.
 
 Service names:
-* must start with an underscore _
-* less than 16 chars including the leading _
-* must start with a letter or digit
-* only letters / digits / hyphens (but not consecutively: --)
+
+- must start with an underscore _
+- less than 16 chars including the leading _
+- must start with a letter or digit
+- only letters / digits / hyphens (but not consecutively: --)
 
 TXT records:
-* Keys <= 9 chars
-* Keys must be ascii and can't use '='
-* Values must be a string, buffer, number, or boolean
-* Each key/value pair must be < 255 bytes
-* Total TXT object is < 1300 bytes
+
+- Keys <= 9 chars
+- Keys must be ascii and can't use '='
+- Values must be a string, buffer, number, or boolean
+- Each key/value pair must be < 255 bytes
+- Total TXT object is < 1300 bytes
 
 ## Development
 

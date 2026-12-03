@@ -36,6 +36,19 @@ jobs:
       - run: npm ci
       - run: npm run test:ci
 
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run ci-lint
+
   # Workflow expressions are only checked when a job runs, so lint them on
   # every change.
   actionlint:

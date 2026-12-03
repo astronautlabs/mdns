@@ -1,25 +1,23 @@
-import * as misc from './misc';
+import * as misc from './misc'
 
-import { EventEmitter } from 'node:events';
-import { RecordCollection } from './RecordCollection';
-import { TimerContainer } from './TimerContainer';
-import { StateMachine } from './StateMachine';
+import { EventEmitter } from 'node:events'
+import { RecordCollection } from './RecordCollection'
+import { TimerContainer } from './TimerContainer'
+import { StateMachine } from './StateMachine'
 
-import { Probe } from './Probe';
-import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response';
+import { Probe } from './Probe'
+import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
 
-import { RType } from './constants';
-import { ResourceRecord } from './ResourceRecord';
-import { NetworkInterface } from './NetworkInterface';
-const ONE_SECOND = 1000;
-
+import { RType } from './constants'
+import { ResourceRecord } from './ResourceRecord'
+import { NetworkInterface } from './NetworkInterface'
+const ONE_SECOND = 1000
 
 /**
  * Make ids, just to keep track of which responder is which in debug messages
  */
-let counter = 0;
-const uniqueId = () => `id#${++counter}`;
-
+let counter = 0
+const uniqueId = () => `id#${++counter}`
 
 /**
  * Responders need to keep track of repeated conflicts to save the network. If
@@ -29,36 +27,35 @@ const uniqueId = () => `id#${++counter}`;
  */
 class ConflictCounter {
   constructor() {
-    this._count = 0;
-    this._timer = null;
+    this._count = 0
+    this._timer = null
   }
 
-  private _count: number;
-  private _timer;
+  private _count: number
+  private _timer
 
   count() {
-    return this._count;
+    return this._count
   }
 
   increment() {
-    this._count++;
-    clearTimeout(this._timer);
+    this._count++
+    clearTimeout(this._timer)
 
     // reset conflict counter after 15 seconds
     this._timer = setTimeout(() => {
-      this._count = 0;
-    }, 15 * ONE_SECOND);
+      this._count = 0
+    }, 15 * ONE_SECOND)
 
     // prevent timer from holding the process
-    this._timer.unref();
+    this._timer.unref()
   }
 
   clear() {
-    this._count = 0;
-    clearTimeout(this._timer);
+    this._count = 0
+    clearTimeout(this._timer)
   }
 }
-
 
 /**
  * Responder
@@ -88,7 +85,6 @@ class ConflictCounter {
  * @emits 'error'
  */
 
-
 /**
  * @constructor
  *
@@ -112,237 +108,247 @@ class ConflictCounter {
  */
 export class Responder extends StateMachine {
   constructor(intf: NetworkInterface, records: ResourceRecord[], bridgeable?: ResourceRecord[]) {
-    super();
+    super()
 
-    this._id = uniqueId();
+    this._id = uniqueId()
 
-    const uniques = [...new Set(records.filter(r => r.isUnique).map(r => r.name))];
+    const uniques = [...new Set(records.filter((r) => r.isUnique).map((r) => r.name))]
 
-    if (!uniques.length) throw Error('No unique names in record set');
-    if (uniques.length > 1) throw Error('Too many unique names in record set');
+    if (!uniques.length) throw Error('No unique names in record set')
+    if (uniques.length > 1) throw Error('Too many unique names in record set')
 
-    this._interface = intf;
-    this._records = records;
-    this._bridgeable = new RecordCollection(bridgeable);
+    this._interface = intf
+    this._records = records
+    this._bridgeable = new RecordCollection(bridgeable)
 
     // the unique name that this record set revolves around
     // eg: "Instance._http._tcp.local."
-    this._fullname = uniques[0];
+    this._fullname = uniques[0]
 
     // the part of the name that needs to be renamed on conflicts
     // eg: "Instance"
-    this._instance = misc.parse(this._fullname).instance;
-    if (!this._instance) throw Error('No instance name found in records');
+    this._instance = misc.parse(this._fullname).instance
+    if (!this._instance) throw Error('No instance name found in records')
 
-    this._offswitch.setMaxListeners(50);
+    this._offswitch.setMaxListeners(50)
   }
 
   states = {
     probing: {
       enter: () => {
         //console.debug(`[debug]: Responder#${this._id}: Now probing for: ${this._fullname}`);
-  
-        const onSuccess = (early) => { this.transition('responding', early); };
-        const onFail = () => { this.transition('conflict'); };
-  
+
+        const onSuccess = (early) => {
+          this.transition('responding', early)
+        }
+        const onFail = () => {
+          this.transition('conflict')
+        }
+
         // If the probing process takes longer than 1 minute something is wrong
         // and it should abort. This gets cleared when entering responding state
         if (!this._timers.has('timeout')) {
-          this._timers.set('timeout', () => {
-            this.transition('stopped', new Error('Could not probe within 1 min'));
-          }, 60 * ONE_SECOND);
+          this._timers.set(
+            'timeout',
+            () => {
+              this.transition('stopped', new Error('Could not probe within 1 min'))
+            },
+            60 * ONE_SECOND
+          )
         }
-  
+
         // If there are too many sequential conflicts, take a break before probing
         if (this._conflicts.count() >= 15) {
           // [debug]: Too many conflicts, slowing probe down. (${this._id});
-  
-          this._timers.set('delayed-probe', () => {
-            this._sendProbe(onSuccess, onFail);
-          }, 5 * ONE_SECOND);
-  
-          return;
+
+          this._timers.set(
+            'delayed-probe',
+            () => {
+              this._sendProbe(onSuccess, onFail)
+            },
+            5 * ONE_SECOND
+          )
+
+          return
         }
-  
-        this._sendProbe(onSuccess, onFail);
+
+        this._sendProbe(onSuccess, onFail)
       },
-  
+
       // If records get updated mid-probe we need to restart the probing process
       update: () => {
-        this.states.probing.exit.call(this);
-        this.states.probing.enter.call(this);
+        this.states.probing.exit.call(this)
+        this.states.probing.enter.call(this)
       },
-  
+
       // Stop any active probes, not needed anymore
       // Stop probes that were being throttled due to repeated conflicts
       exit: () => {
-        this._stopActives();
-        this._timers.clear('delayed-probe');
-      },
+        this._stopActives()
+        this._timers.clear('delayed-probe')
+      }
     },
-  
+
     responding: {
       enter: (skipAnnounce) => {
         // [debug]: Done probing, now responding for "${this._fullname}" (${this._id});
-  
+
         // clear probing timeout since probing was successful
-        this._timers.clear('timeout');
-  
+        this._timers.clear('timeout')
+
         // announce verified records to the network (or not)
-        if (!skipAnnounce) this._sendAnnouncement(3);
-        else // [debug]: Skipping announcement. (${this._id});
-  
-        // emit last
-        this.emit('probingComplete');
+        if (!skipAnnounce) this._sendAnnouncement(3)
+        else
+          // [debug]: Skipping announcement. (${this._id});
+
+          // emit last
+          this.emit('probingComplete')
       },
-  
+
       // Only listen to these interface events in the responding state:
       probe: (packet) => {
-        this._onProbe(packet);
+        this._onProbe(packet)
       },
-  
+
       query: (packet) => {
-        this._onQuery(packet);
+        this._onQuery(packet)
       },
-  
+
       answer: (packet) => {
-        this._onAnswer(packet);
+        this._onAnswer(packet)
       },
-  
+
       // stop any active announcements / responses before announcing changes
       update: () => {
-        this._stopActives();
-        this._sendAnnouncement();
+        this._stopActives()
+        this._sendAnnouncement()
       },
-  
+
       // stop any active announcements / responses before changing state
       exit: () => {
-        this._stopActives();
-      },
+        this._stopActives()
+      }
     },
-  
+
     // Records get renamed on conflict, nothing else happens, no events fire.
     // Mostly is its own state for the convenience of having other exit &
     // enter handlers called.
     conflict: {
       enter: () => {
         // [debug]: Had a conflict with "${this._instance}", renaming. (${this._id});
-  
+
         // Instance -> Instance (2)
-        const oldName = this._instance;
-        const newName = this._rename(oldName);
-  
+        const oldName = this._instance
+        const newName = this._rename(oldName)
+
         // Instance._http._tcp.local. -> Instance (2)._http._tcp.local.
-        const oldFull = this._fullname;
-        const newFull = this._fullname.replace(oldName, newName);
-  
-        this._instance = newName;
-        this._fullname = newFull;
-  
+        const oldFull = this._fullname
+        const newFull = this._fullname.replace(oldName, newName)
+
+        this._instance = newName
+        this._fullname = newFull
+
         // apply rename to records (using updateWith() so records get rehashed)
         // (note, has to change PTR fields too)
         function rename(record) {
           record.updateWith(() => {
-            if (record.name === oldFull) record.name = newFull;
-            if (record.PTRDName === oldFull) record.PTRDName = newFull;
-          });
+            if (record.name === oldFull) record.name = newFull
+            if (record.PTRDName === oldFull) record.PTRDName = newFull
+          })
         }
-  
-        this._records.forEach(rename);
-        this._bridgeable.forEach(rename);
-  
+
+        this._records.forEach(rename)
+        this._bridgeable.forEach(rename)
+
         // rebuild bridge set since renames alters record hashes
-        this._bridgeable.rebuild();
-  
-        this._conflicts.increment();
-        this.transition('probing');
-  
+        this._bridgeable.rebuild()
+
+        this._conflicts.increment()
+        this.transition('probing')
+
         // emits the new (not yet verified) name
-        this.emit('rename', newName);
-      },
+        this.emit('rename', newName)
+      }
     },
-  
+
     // Sends TTL=0 goodbyes for all records. Uses a callback that fires once all
     // goodbyes have been sent. Transitions to stopped when done.
     goodbying: {
       enter: (callback) => {
         const finish = () => {
-          this.transition('stopped');
-          callback();
-        };
-  
+          this.transition('stopped')
+          callback()
+        }
+
         // Only send goodbyes if records were valid/probed, otherwise just stop
-        if (this.prevState !== 'responding') finish();
-        else this._sendGoodbye(finish);
+        if (this.prevState !== 'responding') finish()
+        else this._sendGoodbye(finish)
       },
-  
+
       exit: () => {
-        this._stopActives();
-      },
+        this._stopActives()
+      }
     },
-  
+
     // Terminal state. Cleans up any existing timers and stops listening to
     // interfaces. Emits any errors, like from probing timeouts.
     stopped: {
       enter: (err) => {
         // [debug]: Responder stopping (${this._id});
-  
-        this._timers.clear();
-        this._conflicts.clear();
-        this._stopActives();
-        this._removeListeners();
-  
-        if (err) this.emit('error', err);
-  
+
+        this._timers.clear()
+        this._conflicts.clear()
+        this._stopActives()
+        this._removeListeners()
+
+        if (err) this.emit('error', err)
+
         // override this.transition, because responder is stopped now
         // (shouldn't ever be a problem anyway, mostly for debugging)
         this.transition = () => {
           // [debug]: Responder is stopped! Can't transition.
-        };
-      },
-    },
-  };
+        }
+      }
+    }
+  }
 
-  _id: string;
-  _interface: NetworkInterface;
-  _records: ResourceRecord[];
-  _bridgeable: RecordCollection<ResourceRecord>;
-  _fullname: string;
-  _instance: string;
-  _timers = new TimerContainer();
-  _conflicts = new ConflictCounter();
-  
+  _id: string
+  _interface: NetworkInterface
+  _records: ResourceRecord[]
+  _bridgeable: RecordCollection<ResourceRecord>
+  _fullname: string
+  _instance: string
+  _timers = new TimerContainer()
+  _conflicts = new ConflictCounter()
+
   /**
    * emitter used to stop child probes & responses without having to hold
    * onto a reference for each one
    */
-  _offswitch = new EventEmitter();
+  _offswitch = new EventEmitter()
 
   start() {
     //console.debug(`[debug]: Starting responder (${this._id})`);
-    this._addListeners();
-    this.transition('probing');
+    this._addListeners()
+    this.transition('probing')
   }
-
 
   // Immediately stops the responder (no goodbyes)
   stop() {
     //console.debug(`[debug]: Stopping responder (${this._id})`);
-    this.transition('stopped');
+    this.transition('stopped')
   }
-
 
   // Sends goodbyes before stopping
   goodbye(onComplete) {
     if (this.state === 'stopped') {
       // [debug]: Responder already stopped!;
-      return onComplete();
+      return onComplete()
     }
 
     // [debug]: Goodbying on responder (${this._id});
-    this.transition('goodbying', onComplete);
+    this.transition('goodbying', onComplete)
   }
-
 
   /**
    * Updates all records that match the rrtype.
@@ -358,21 +364,20 @@ export class Responder extends StateMachine {
 
     // modify properties of each record with given update fn
     this._records
-      .filter(record => record.rrtype === rrtype)
-      .forEach(record => record.updateWith(fn));
+      .filter((record) => record.rrtype === rrtype)
+      .forEach((record) => record.updateWith(fn))
 
     // (update bridge list too)
     this._bridgeable
-      .filter(record => record.rrtype === rrtype)
-      .forEach(record => record.updateWith(fn));
+      .filter((record) => record.rrtype === rrtype)
+      .forEach((record) => record.updateWith(fn))
 
     // rebuild bridge set since updates may have altered record hashes
-    this._bridgeable.rebuild();
+    this._bridgeable.rebuild()
 
     // may need to announce changes or re-probe depending on current state
-    this.handle('update');
+    this.handle('update')
   }
-
 
   /**
    * Get all records being used on an interface
@@ -380,29 +385,30 @@ export class Responder extends StateMachine {
    * @return {ResourceRecords[]}
    */
   getRecords() {
-    return this._records;
+    return this._records
   }
-
 
   _addListeners() {
-    this._interface.on('probe', this._onProbeHandler = packet => this.handle('probe',  packet))
-    this._interface.on('query', this._onQueryHandler = packet => this.handle('query',  packet))
-    this._interface.on('answer', this._onAnswerHandler = packet => this.handle('answer', packet))
-    this._interface.once('error', this._onErrorHandler = err => this.transition('stopped', err));
+    this._interface.on('probe', (this._onProbeHandler = (packet) => this.handle('probe', packet)))
+    this._interface.on('query', (this._onQueryHandler = (packet) => this.handle('query', packet)))
+    this._interface.on(
+      'answer',
+      (this._onAnswerHandler = (packet) => this.handle('answer', packet))
+    )
+    this._interface.once('error', (this._onErrorHandler = (err) => this.transition('stopped', err)))
   }
 
-  _onProbeHandler;
-  _onQueryHandler;
-  _onAnswerHandler;
-  _onErrorHandler;
+  _onProbeHandler
+  _onQueryHandler
+  _onAnswerHandler
+  _onErrorHandler
 
   private _removeListeners() {
-    if (this._onProbeHandler) this._interface.off('probe', this._onProbeHandler);
-    if (this._onQueryHandler) this._interface.off('query', this._onQueryHandler);
-    if (this._onAnswerHandler) this._interface.off('answer', this._onAnswerHandler);
-    if (this._onErrorHandler) this._interface.off('error', this._onErrorHandler);
+    if (this._onProbeHandler) this._interface.off('probe', this._onProbeHandler)
+    if (this._onQueryHandler) this._interface.off('query', this._onQueryHandler)
+    if (this._onAnswerHandler) this._interface.off('answer', this._onAnswerHandler)
+    if (this._onErrorHandler) this._interface.off('error', this._onErrorHandler)
   }
-
 
   /**
    * Stop any active probes, announcements, or goodbyes (all outgoing stuff uses
@@ -410,9 +416,8 @@ export class Responder extends StateMachine {
    */
   _stopActives() {
     // [debug]: Sending stop signal to actives. (${this._id});
-    this._offswitch.emit('stop');
+    this._offswitch.emit('stop')
   }
-
 
   /**
    * Probes records on each interface, call onSuccess when all probes have
@@ -425,18 +430,18 @@ export class Responder extends StateMachine {
     if (this.state === 'stopped') return // [debug]: ... already stopped!;
 
     // only unique records need to be probed
-    const records = this._records.filter(record => record.isUnique);
+    const records = this._records.filter((record) => record.isUnique)
 
     // finish early if exact copies are found in the cache
-    if (records.every(record => this._interface.cache.has(record))) {
+    if (records.every((record) => this._interface.cache.has(record))) {
       // [debug]: All records found in cache, skipping probe...;
-      return onSuccess(true);
+      return onSuccess(true)
     }
 
     // skip network trip if any conflicting records are found in cache
-    if (records.some(record => this._interface.cache.hasConflictWith(record))) {
+    if (records.some((record) => this._interface.cache.hasConflictWith(record))) {
       // [debug]: Conflict found in cache, renaming...;
-      return onFail();
+      return onFail()
     }
 
     this.createProbe()
@@ -444,11 +449,11 @@ export class Responder extends StateMachine {
       .bridgeable(this._bridgeable)
       .once('conflict', () => onFail())
       .once('complete', (finishedEarly: boolean) => onSuccess(finishedEarly))
-      .start();
+      .start()
   }
 
   protected createProbe() {
-    return new Probe(this._interface, this._offswitch);
+    return new Probe(this._interface, this._offswitch)
   }
 
   /**
@@ -461,44 +466,33 @@ export class Responder extends StateMachine {
     // [debug]: Sending ${num} announcements for "${this._fullname}". (${this._id});
     if (this.state === 'stopped') return // [debug]: ... already stopped!;
 
-    this.createMulticastResponse()
-      .add(this._records)
-      .repeat(num)
-      .start();
+    this.createMulticastResponse().add(this._records).repeat(num).start()
   }
-
 
   _sendGoodbye(onComplete) {
     // [debug]: Sending goodbyes for "${this._fullname}". (${this._id});
     if (this.state === 'stopped') return // [debug]: ... already stopped!;
 
     // skip goodbyes for special record types, like the enumerator PTR
-    const records = this._records.filter(record => record.canGoodbye());
+    const records = this._records.filter((record) => record.canGoodbye())
 
-    this.createGoodbyeResponse()
-      .add(records)
-      .once('stopped', onComplete)
-      .start();
+    this.createGoodbyeResponse().add(records).once('stopped', onComplete).start()
   }
-
 
   /**
    * "Instance" -> "Instance (2)"
    * "Instance (2)" -> "Instance (3)", etc.
    */
   _rename(label) {
-    const re = /\((\d+)\)$/; // match ' (#)'
+    const re = /\((\d+)\)$/ // match ' (#)'
 
     function nextSuffix(match, n) {
-      const next = parseInt(n, 10) + 1;
-      return `(${next})`;
+      const next = parseInt(n, 10) + 1
+      return `(${next})`
     }
 
-    return (re.test(label))
-      ? label.replace(re, nextSuffix)
-      : label + ' (2)';
+    return re.test(label) ? label.replace(re, nextSuffix) : label + ' (2)'
   }
-
 
   /**
    * Handles incoming probes from an interface. Only ever gets used in the
@@ -506,58 +500,50 @@ export class Responder extends StateMachine {
    * the probe records conflict with what this responder is currently using.
    */
   _onProbe(packet) {
-    const intf = this._interface;
-    const name = this._fullname;
-    const records = this._records;
+    const intf = this._interface
+    const name = this._fullname
+    const records = this._records
 
-    const multicast = [];
-    const unicast   = [];
+    const multicast = []
+    const unicast = []
 
     packet.questions.forEach((question) => {
       // check if negative responses are needed for this question, ie responder
       // controls the name but doesn't have rrtype XYZ record. send NSEC instead.
-      const shouldAnswer = (question.name.toUpperCase() === name.toUpperCase());
-      let answered = false;
+      const shouldAnswer = question.name.toUpperCase() === name.toUpperCase()
+      let answered = false
 
       records.forEach((record) => {
-        if (!record.canAnswer(question)) return;
+        if (!record.canAnswer(question)) return
 
         // send as unicast if requested BUT only if the interface has not
         // multicast this record recently (withing 1/4 of the record's TTL)
         if (question.QU && intf.hasRecentlySent(record, record.ttl / 4)) {
-          unicast.push(record);
-          answered = true;
+          unicast.push(record)
+          answered = true
         } else {
-          multicast.push(record);
-          answered = true;
+          multicast.push(record)
+          answered = true
         }
-      });
+      })
 
       if (shouldAnswer && !answered) {
-        multicast.push(records.find(r => r.rrtype === RType.NSEC && r.name === name));
+        multicast.push(records.find((r) => r.rrtype === RType.NSEC && r.name === name))
       }
-    });
+    })
 
     if (multicast.length) {
       // [debug]: Defending name with a multicast response. (${this._id});
 
-      this.createMulticastResponse()
-        .defensive(true)
-        .add(multicast)
-        .start();
+      this.createMulticastResponse().defensive(true).add(multicast).start()
     }
 
     if (unicast.length) {
       // [debug]: Defending name with a unicast response. (${this._id});
 
-      this.createUnicastResponse()
-        .respondTo(packet)
-        .defensive(true)
-        .add(unicast)
-        .start();
+      this.createUnicastResponse().respondTo(packet).defensive(true).add(unicast).start()
     }
   }
-
 
   /**
    * Handles incoming queries from an interface. Only ever gets used in the
@@ -565,52 +551,52 @@ export class Responder extends StateMachine {
    * the responders records match the questions.
    */
   _onQuery(packet) {
-    const intf = this._interface;
-    const name = this._fullname;
-    const records = this._records;
-    const knownAnswers = new RecordCollection<ResourceRecord>(packet.answers);
+    const intf = this._interface
+    const name = this._fullname
+    const records = this._records
+    const knownAnswers = new RecordCollection<ResourceRecord>(packet.answers)
 
-    const multicast  = [];
-    const unicast    = [];
-    const suppressed = [];
+    const multicast = []
+    const unicast = []
+    const suppressed = []
 
     packet.questions.forEach((question) => {
       // Check if negative responses are needed for this question, ie responder
       // controls the name but doesn't have rrtype XYZ record. send NSEC instead.
-      const shouldAnswer = (question.name.toUpperCase() === name.toUpperCase());
-      let answered = false;
+      const shouldAnswer = question.name.toUpperCase() === name.toUpperCase()
+      let answered = false
 
       records.forEach((record) => {
-        if (!record.canAnswer(question)) return;
-        const knownAnswer = knownAnswers.get(record);
+        if (!record.canAnswer(question)) return
+        const knownAnswer = knownAnswers.get(record)
 
         // suppress known answers if the answer's TTL is still above 50%
-        if (knownAnswer && (knownAnswer.ttl > (record.ttl / 2))) {
-          suppressed.push(record);
-          answered = true;
+        if (knownAnswer && knownAnswer.ttl > record.ttl / 2) {
+          suppressed.push(record)
+          answered = true
 
-        // always respond via unicast to legacy queries (not from port 5353)
+          // always respond via unicast to legacy queries (not from port 5353)
         } else if (packet.isLegacy()) {
-          unicast.push(record);
-          answered = true;
+          unicast.push(record)
+          answered = true
 
-        // send as unicast if requested BUT only if the interface has not
-        // multicast this record recently (withing 1/4 of the record's TTL)
+          // send as unicast if requested BUT only if the interface has not
+          // multicast this record recently (withing 1/4 of the record's TTL)
         } else if (question.QU && intf.hasRecentlySent(record, record.ttl / 4)) {
-          unicast.push(record);
-          answered = true;
+          unicast.push(record)
+          answered = true
 
-        // otherwise send a multicast response
+          // otherwise send a multicast response
         } else {
-          multicast.push(record);
-          answered = true;
+          multicast.push(record)
+          answered = true
         }
-      });
+      })
 
       if (shouldAnswer && !answered) {
-        multicast.push(records.find(r => r.rrtype === RType.NSEC && r.name === name));
+        multicast.push(records.find((r) => r.rrtype === RType.NSEC && r.name === name))
       }
-    });
+    })
 
     if (suppressed.length) {
       // [debug]: Suppressing known answers (${this._id}): ${suppressed}
@@ -619,31 +605,26 @@ export class Responder extends StateMachine {
     if (multicast.length) {
       // [debug]: Answering question with a multicast response. (${this._id});
 
-      this.createMulticastResponse()
-        .add(multicast)
-        .start();
+      this.createMulticastResponse().add(multicast).start()
     }
 
     if (unicast.length) {
       // [debug]: Answering question with a unicast response. (${this._id});
 
-      this.createUnicastResponse()
-        .respondTo(packet)
-        .add(unicast)
-        .start();
+      this.createUnicastResponse().respondTo(packet).add(unicast).start()
     }
   }
 
   protected createGoodbyeResponse() {
-    return new GoodbyeResponse(this._interface, this._offswitch);
+    return new GoodbyeResponse(this._interface, this._offswitch)
   }
 
   protected createMulticastResponse() {
-    return new MulticastResponse(this._interface, this._offswitch);
+    return new MulticastResponse(this._interface, this._offswitch)
   }
 
   protected createUnicastResponse() {
-    return new UnicastResponse(this._interface, this._offswitch);
+    return new UnicastResponse(this._interface, this._offswitch)
   }
 
   /**
@@ -680,29 +661,32 @@ export class Responder extends StateMachine {
    * because there is no _onAnswer handler in the `goodbying` state.
    */
   _onAnswer(packet) {
-    const records = new RecordCollection(this._records);
-    const incoming = new RecordCollection<ResourceRecord>([...packet.answers, ...packet.additionals]);
+    const records = new RecordCollection(this._records)
+    const incoming = new RecordCollection<ResourceRecord>([
+      ...packet.answers,
+      ...packet.additionals
+    ])
 
     // Defensively re-announce records getting TTL=0'd by other responders.
-    const shouldFix = incoming.filter(record => record.ttl === 0).hasAny(records);
+    const shouldFix = incoming.filter((record) => record.ttl === 0).hasAny(records)
 
     if (shouldFix) {
       // [debug]: Fixing goodbyes, re-announcing records. (${this._id});
-      return this._sendAnnouncement();
+      return this._sendAnnouncement()
     }
 
-    const conflicts = records.getConflicts(incoming);
+    const conflicts = records.getConflicts(incoming)
 
     if (conflicts.length) {
       // if the conflicts are just due to a bridged packet, re-announce instead
       if (this._bridgeable.hasEach(conflicts)) {
         // [debug]: Bridged packet detected, re-announcing records. (${this._id});
-        return this._sendAnnouncement();
+        return this._sendAnnouncement()
       }
 
       // re-probe needed to verify uniqueness (doesn't rename until probing fails)
       // [debug]: Found conflict on incoming records, re-probing. (${this._id});
-      return this.transition('probing');
+      return this.transition('probing')
     }
   }
 }

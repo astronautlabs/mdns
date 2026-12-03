@@ -18,72 +18,72 @@ export class BufferWrapper {
    * @param {integer} [position]
    */
   constructor(buffer?: Buffer, position = 0) {
-    this.buffer = buffer || Buffer.alloc(512);
-    this.position = position;
+    this.buffer = buffer || Buffer.alloc(512)
+    this.position = position
   }
 
-  buffer: Buffer;
-  private position: number;
+  buffer: Buffer
+  private position: number
 
   readUInt8() {
-    const value = this.buffer.readUInt8(this.position);
-    this.position += 1;
-    return value;
+    const value = this.buffer.readUInt8(this.position)
+    this.position += 1
+    return value
   }
 
   writeUInt8(value) {
-    this._checkLength(1);
-    this.buffer.writeUInt8(value, this.position);
-    this.position += 1;
+    this._checkLength(1)
+    this.buffer.writeUInt8(value, this.position)
+    this.position += 1
   }
 
   readUInt16BE() {
-    const value = this.buffer.readUInt16BE(this.position);
-    this.position += 2;
-    return value;
+    const value = this.buffer.readUInt16BE(this.position)
+    this.position += 2
+    return value
   }
 
   writeUInt16BE(value) {
-    this._checkLength(2);
-    this.buffer.writeUInt16BE(value, this.position);
-    this.position += 2;
+    this._checkLength(2)
+    this.buffer.writeUInt16BE(value, this.position)
+    this.position += 2
   }
 
   readUInt32BE() {
-    const value = this.buffer.readUInt32BE(this.position);
-    this.position += 4;
-    return value;
+    const value = this.buffer.readUInt32BE(this.position)
+    this.position += 4
+    return value
   }
 
   writeUInt32BE(value) {
-    this._checkLength(4);
-    this.buffer.writeUInt32BE(value, this.position);
-    this.position += 4;
+    this._checkLength(4)
+    this.buffer.writeUInt32BE(value, this.position)
+    this.position += 4
   }
 
   readUIntBE(len) {
-    const value = this.buffer.readUIntBE(this.position, len);
-    this.position += len;
-    return value;
+    const value = this.buffer.readUIntBE(this.position, len)
+    this.position += len
+    return value
   }
 
   writeUIntBE(value, len) {
-    this._checkLength(len);
-    this.buffer.writeUIntBE(value, this.position, len);
-    this.position += len;
+    this._checkLength(len)
+    this.buffer.writeUIntBE(value, this.position, len)
+    this.position += len
   }
 
   readString(len) {
-    const str = this.buffer.toString('utf8', this.position, this.position + len);
-    this.position += len;
-    return str;
+    const str = this.buffer.toString('utf8', this.position, this.position + len)
+    this.position += len
+    return str
   }
 
   writeString(str) {
-    const len = Buffer.byteLength(str);
-    this._checkLength(len);
-    this.buffer.write(str, this.position);
-    this.position += len;
+    const len = Buffer.byteLength(str)
+    this._checkLength(len)
+    this.buffer.write(str, this.position)
+    this.position += len
   }
 
   /**
@@ -92,10 +92,10 @@ export class BufferWrapper {
    * @return {Buffer}
    */
   read(len) {
-    const buf = Buffer.alloc(len).fill(0);
-    this.buffer.copy(buf, 0, this.position);
-    this.position += len;
-    return buf;
+    const buf = Buffer.alloc(len).fill(0)
+    this.buffer.copy(buf, 0, this.position)
+    this.position += len
+    return buf
   }
 
   /**
@@ -103,70 +103,68 @@ export class BufferWrapper {
    * @param {Buffer} buffer
    */
   add(buffer) {
-    this._checkLength(buffer.length);
-    buffer.copy(this.buffer, this.position);
-    this.position += buffer.length;
+    this._checkLength(buffer.length)
+    buffer.copy(this.buffer, this.position)
+    this.position += buffer.length
   }
 
   seek(position) {
-    this.position = position;
+    this.position = position
   }
 
   skip(len) {
-    this.position += len;
+    this.position += len
   }
 
   tell() {
-    return this.position;
+    return this.position
   }
 
   remaining() {
-    return this.buffer.length - this.position;
+    return this.buffer.length - this.position
   }
 
   unwrap() {
-    return this.buffer.slice(0, this.position);
+    return this.buffer.slice(0, this.position)
   }
 
   _checkLength(len) {
-    const needed = len - this.remaining();
-    const amount = (needed > 512) ? needed * 1.5 : 512;
+    const needed = len - this.remaining()
+    const amount = needed > 512 ? needed * 1.5 : 512
 
-    if (needed > 0) this._grow(amount);
+    if (needed > 0) this._grow(amount)
   }
 
   _grow(amount) {
-    this.buffer = Buffer.concat([this.buffer, Buffer.alloc(amount).fill(0)]);
+    this.buffer = Buffer.concat([this.buffer, Buffer.alloc(amount).fill(0)])
   }
-
 
   indexOf(needle) {
     // limit indexOf search up to current position in buffer, no need to
     // search for stuff after this.position
-    const haystack = this.buffer.slice(0, this.position);
+    const haystack = this.buffer.slice(0, this.position)
 
-    if (!haystack.length || !needle.length) return -1;
-    if (needle.length > haystack.length) return -1;
+    if (!haystack.length || !needle.length) return -1
+    if (needle.length > haystack.length) return -1
 
     // use node's indexof if this version has it
     if (typeof Buffer.prototype.indexOf === 'function') {
-      return haystack.indexOf(needle);
+      return haystack.indexOf(needle)
     }
 
     // otherwise do naive search
-    const maxIndex = haystack.length - needle.length;
-    let index = 0;
-    let pos = 0;
+    const maxIndex = haystack.length - needle.length
+    let index = 0
+    let pos = 0
 
     for (; index <= maxIndex; index++, pos = 0) {
       while (haystack[index + pos] === needle[pos]) {
-        if (++pos === needle.length) return index;
+        if (++pos === needle.length) return index
       }
     }
 
-    return -1;
+    return -1
   }
-
 
   /**
    * Reads a fully qualified domain name from the buffer following the dns
@@ -193,32 +191,31 @@ export class BufferWrapper {
    * @return {string}
    */
   readFQDN() {
-    const labels = [];
-    let len, farthest;
+    const labels = []
+    let len, farthest
 
     while (this.remaining() >= 0 && (len = this.readUInt8())) {
       // Handle dns compression. If the length is > 192, it means its a pointer.
       // The pointer points to a previous position in the buffer to move to and
       // read from. Pointer (a int16be) = 0xC000 + position
       if (len < 192) {
-        labels.push(this.readString(len));
+        labels.push(this.readString(len))
       } else {
-        const position = (len << 8) + this.readUInt8() - 0xC000;
+        const position = (len << 8) + this.readUInt8() - 0xc000
 
         // If a pointer was found, keep track of the farthest position reached
         // (the current position) before following the pointers so we can return
         // to it later after following all the compression pointers
-        if (!farthest) farthest = this.position;
-        this.seek(position);
+        if (!farthest) farthest = this.position
+        this.seek(position)
       }
     }
 
     // reset to correct position after following pointers (if any)
-    if (farthest) this.seek(farthest);
+    if (farthest) this.seek(farthest)
 
-    return labels.join('.') + '.'; // + root label
+    return labels.join('.') + '.' // + root label
   }
-
 
   /**
    * Writes a fully qualified domain name
@@ -228,24 +225,26 @@ export class BufferWrapper {
    */
   writeFQDN(name) {
     // convert name into an array of buffers
-    const labels = name.split('.').filter(s => !!s).map((label) => {
-      const len = Buffer.byteLength(label);
-      const buf = Buffer.alloc(1 + len);
+    const labels = name
+      .split('.')
+      .filter((s) => !!s)
+      .map((label) => {
+        const len = Buffer.byteLength(label)
+        const buf = Buffer.alloc(1 + len)
 
-      buf.writeUInt8(len, 0);
-      buf.write(label, 1);
+        buf.writeUInt8(len, 0)
+        buf.write(label, 1)
 
-      return buf;
-    });
+        return buf
+      })
 
     // add root label (a single ".") to the end (zero length label = 0)
-    labels.push(Buffer.alloc(1));
+    labels.push(Buffer.alloc(1))
 
     // compress
-    const compressed = this._getCompressedLabels(labels);
-    compressed.forEach(label => this.add(label));
+    const compressed = this._getCompressedLabels(labels)
+    compressed.forEach((label) => this.add(label))
   }
-
 
   /**
    * Finds a compressed version of given labels within the buffer
@@ -273,36 +272,34 @@ export class BufferWrapper {
    * @return {Buffer[]} - compressed version
    */
   _getCompressedLabels(labels) {
-    const copy = [...labels];
-    const wrapper = this;
-
-    function compress(lastPointer?) {
+    const copy = [...labels]
+    const compress = (lastPointer?) => {
       // re-loop on each compression attempt
       copy.forEach((label, index) => {
         // if a pointer was found on the last compress call, don't bother trying
         // to find a previous instance of a pointer, it doesn't do any good.
         // no need to change [0xC000 + 54] pointer to a [0xC000 + 23] pointer
-        if (lastPointer && label === lastPointer) return;
-        if (label.length === 1 && label[0] === 0) return;
+        if (lastPointer && label === lastPointer) return
+        if (label.length === 1 && label[0] === 0) return
 
-        const subset = copy.slice(index);
-        const pos = wrapper.indexOf(Buffer.concat(subset));
+        const subset = copy.slice(index)
+        const pos = this.indexOf(Buffer.concat(subset))
 
-        if (!!~pos) {
-          const pointer = Buffer.alloc(2);
-          pointer.writeUInt16BE(0xC000 + pos, 0);
+        if (~pos) {
+          const pointer = Buffer.alloc(2)
+          pointer.writeUInt16BE(0xc000 + pos, 0)
 
           // drop this label and everything after it (stopping forEach loop)
           // put the pointer there instead
-          copy.splice(index, copy.length - index);
-          copy.push(pointer);
+          copy.splice(index, copy.length - index)
+          copy.push(pointer)
 
-          compress(pointer); // try to compress some more
+          compress(pointer) // try to compress some more
         }
-      });
+      })
     }
 
-    compress();
-    return copy;
+    compress()
+    return copy
   }
 }

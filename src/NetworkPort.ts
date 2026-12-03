@@ -1,4 +1,4 @@
 export interface NetworkPort {
-    address: string;
-    port: number;
+  address: string
+  port: number
 }

@@ -1,8 +1,8 @@
-import * as os from 'os';
-import * as util from 'node:util';
+import * as os from 'os'
+import * as util from 'node:util'
 
-const remove_colors_re = /\x1B\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]/g;
-
+// eslint-disable-next-line no-control-regex -- matches ANSI colour escapes
+const remove_colors_re = /\x1B\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]/g
 
 /**
  * Makes a fully qualified domain name from dns labels
@@ -11,19 +11,17 @@ const remove_colors_re = /\x1B\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]/g;
  * @return {string}
  */
 export function fqdn(...labels) {
-  const name = labels.join('.');
-  return (name.substr(-1) === '.') ? name : name + '.';
-};
-
+  const name = labels.join('.')
+  return name.substr(-1) === '.' ? name : name + '.'
+}
 
 /**
  * Get hostname. Strips .local if os.hostname includes it
  * @return {string}
  */
 export function hostname() {
-  return os.hostname().replace(/.local\.?$/, '');
-};
-
+  return os.hostname().replace(/.local\.?$/, '')
+}
 
 /**
  * Parses a resource record name into instance, service type, etc
@@ -41,57 +39,52 @@ export function hostname() {
  */
 export function parse(fullname) {
   const obj: {
-    protocol?: '_tcp' | '_udp';
-    tld?: string;
-    service?: string;
-    subtype?: string;
-    instance?: string;
-  } = {};
+    protocol?: '_tcp' | '_udp'
+    tld?: string
+    service?: string
+    subtype?: string
+    instance?: string
+  } = {}
 
   // a full registration name, eg:
   // - '_http._tcp.local.'
   // - 'Instance No. 1._http._tcp.local.'
   // - 'SubTypeName._sub._http._tcp.local.'
   if (!!~fullname.indexOf('._tcp.') || !!~fullname.indexOf('._udp.')) {
-    obj.protocol = (!!~fullname.indexOf('._tcp.') ? '_tcp' : '_udp');
+    obj.protocol = ~fullname.indexOf('._tcp.') ? '_tcp' : '_udp'
 
     // [['Instance No', ' 1', '_http'], [local]]
-    const parts = fullname
-      .split(obj.protocol)
-      .map(part => part.split('.').filter(p => !!p));
+    const parts = fullname.split(obj.protocol).map((part) => part.split('.').filter((p) => !!p))
 
-    obj.tld = parts[1].join('.'); // 'local'
-    obj.service = parts[0].pop();    // '_http'
+    obj.tld = parts[1].join('.') // 'local'
+    obj.service = parts[0].pop() // '_http'
 
     if (parts[0].slice(-1)[0] === '_sub') {
-      obj.subtype = parts[0].slice(0, -1).join('.'); // 'SubTypeName'
+      obj.subtype = parts[0].slice(0, -1).join('.') // 'SubTypeName'
     } else {
-      obj.instance = parts[0].join('.'); // 'Instance No. 1'
+      obj.instance = parts[0].join('.') // 'Instance No. 1'
     }
 
-  // a 2 label domain name, eg: 'Machine.Name.local.'
+    // a 2 label domain name, eg: 'Machine.Name.local.'
   } else if (fullname.match(/local$|local\.$/)) {
-    obj.instance = fullname.split('.local').shift(); // Machine.Name
-    obj.tld = 'local';
+    obj.instance = fullname.split('.local').shift() // Machine.Name
+    obj.tld = 'local'
   }
 
-  return obj;
-};
-
+  return obj
+}
 
 export function pad(value, len, fill = ' ') {
-  const str = String(value);
-  const needed = len - str.length;
-  return (needed > 0) ? str + fill.repeat(needed) : str;
-};
-
+  const str = String(value)
+  const needed = len - str.length
+  return needed > 0 ? str + fill.repeat(needed) : str
+}
 
 export function padStart(value, len, fill = ' ') {
-  const str = String(value);
-  const needed = len - str.length;
-  return (needed > 0) ? fill.repeat(needed) + str : str;
-};
-
+  const str = String(value)
+  const needed = len - str.length
+  return needed > 0 ? fill.repeat(needed) + str : str
+}
 
 /**
  * Visually padEnd. Adding colors to strings adds escape sequences that
@@ -103,11 +96,10 @@ export function padStart(value, len, fill = ' ') {
  * @return {string}
  */
 export function visualPad(str, num) {
-  const needed = num - str.replace(remove_colors_re, '').length;
+  const needed = num - str.replace(remove_colors_re, '').length
 
-  return (needed > 0) ? str + ' '.repeat(needed) : str;
+  return needed > 0 ? str + ' '.repeat(needed) : str
 }
-
 
 /**
  * Make a table of records strings that have equal column lengths.
@@ -138,36 +130,37 @@ export function visualPad(str, num) {
  * @return {string[][]}
  */
 export function alignRecords(...groups) {
-  const colWidths = [];
-  let result;
+  const colWidths = []
+  let result
 
   // Get max size for each column (have to look at all records)
   result = groups.map((records) => {
     return records.map((record) => {
       // break record into parts
-      const parts = record.toParts();
+      const parts = record.toParts()
 
       parts.forEach((part, i) => {
-        const len = part.replace(remove_colors_re, '').length;
+        const len = part.replace(remove_colors_re, '').length
 
-        if (!colWidths[i])      colWidths[i] = 0;
-        if (len > colWidths[i]) colWidths[i] = len;
-      });
+        if (!colWidths[i]) colWidths[i] = 0
+        if (len > colWidths[i]) colWidths[i] = len
+      })
 
-      return parts;
-    });
-  });
+      return parts
+    })
+  })
 
   // Add padding:
-  result = result.map(records =>
-    records.map(recordParts =>
-      recordParts.map((part, i) => visualPad(part, colWidths[i])).join(' ')));
+  result = result.map((records) =>
+    records.map((recordParts) =>
+      recordParts.map((part, i) => visualPad(part, colWidths[i])).join(' ')
+    )
+  )
 
-  return result;
+  return result
 }
 
-module.exports.alignRecords = alignRecords;
-
+module.exports.alignRecords = alignRecords
 
 /**
  * Makes a "raw" txt obj for TXT records. A "raw" obj will have string values
@@ -182,25 +175,24 @@ module.exports.alignRecords = alignRecords;
  * @param  {object} obj
  * @return {object} - a new object, original not modified
  */
-export function makeRawTXT(obj: Record<string, boolean | string | Buffer | number>): Record<string, true | Buffer> {
-  const result = {};
+export function makeRawTXT(
+  obj: Record<string, boolean | string | Buffer | number>
+): Record<string, true | Buffer> {
+  const result = {}
 
   Object.keys(obj)
-    .filter(key => obj[key] !== false)
+    .filter((key) => obj[key] !== false)
     .forEach((key) => {
-      let value = obj[key];
+      let value = obj[key]
       if (typeof value === 'number') {
-        value = value.toString();
+        value = value.toString()
       }
-      
-      result[key] = (typeof value === 'string')
-        ? Buffer.alloc(value.length, value)
-        : value;
-    });
 
-  return result;
-};
+      result[key] = typeof value === 'string' ? Buffer.alloc(value.length, value) : value
+    })
 
+  return result
+}
 
 /**
  * Makes a more readable txt obj for TXT records. Buffers are converted to
@@ -209,186 +201,184 @@ export function makeRawTXT(obj: Record<string, boolean | string | Buffer | numbe
  * @param  {object} obj
  * @return {object} - a new object, original not modified
  */
-export function makeReadableTXT(obj: Record<string, boolean | number | string | Buffer>): Record<string, true | string> {
-  const result = {};
+export function makeReadableTXT(
+  obj: Record<string, boolean | number | string | Buffer>
+): Record<string, true | string> {
+  const result = {}
 
   Object.keys(obj)
-    .filter(key => obj[key] !== false)
+    .filter((key) => obj[key] !== false)
     .forEach((key) => {
-      let value = obj[key];
+      const value = obj[key]
       if (typeof value === 'number' || Buffer.isBuffer(value)) {
-        result[key] = value.toString();
+        result[key] = value.toString()
       } else {
-        result[key] = value;
+        result[key] = value
       }
-    });
+    })
 
-  return result;
-};
-
+  return result
+}
 
 export function defaults<T>(obj: T, defaults: Partial<T>) {
   Object.keys(defaults).forEach((key) => {
-    if (!obj.hasOwnProperty(key)) obj[key] = defaults[key];
-  });
-};
-
+    if (!Object.prototype.hasOwnProperty.call(obj, key)) obj[key] = defaults[key]
+  })
+}
 
 export function random(min, max) {
-  return Math.random() * (max - min) + min;
-};
-
+  return Math.random() * (max - min) + min
+}
 
 export function color(str, color = 'white', bright = false) {
   const colors = {
-    black:   30,
-    red:     31,
-    green:   32,
-    yellow:  33,
-    blue:    34,
+    black: 30,
+    red: 31,
+    green: 32,
+    yellow: 33,
+    blue: 34,
     magenta: 35,
-    cyan:    36,
-    white:   37,
-    grey:    90, // bright black
-  };
+    cyan: 36,
+    white: 37,
+    grey: 90 // bright black
+  }
 
-  const code = (colors[color] || 37) + (bright ? 60 : 0);
+  const code = (colors[color] || 37) + (bright ? 60 : 0)
 
-  return `\x1B[${code}m${str}\x1B[0m`;
-};
-
+  return `\x1B[${code}m${str}\x1B[0m`
+}
 
 export function bg(str, color = 'white', bright = false) {
   const colors = {
-    black:   40,
-    red:     41,
-    green:   42,
-    yellow:  43,
-    blue:    44,
+    black: 40,
+    red: 41,
+    green: 42,
+    yellow: 43,
+    blue: 44,
     magenta: 45,
-    cyan:    46,
-    white:   47,
-    grey:    100, // bright black
-  };
+    cyan: 46,
+    white: 47,
+    grey: 100 // bright black
+  }
 
-  const code = (colors[color] || 40) + (bright ? 60 : 0);
+  const code = (colors[color] || 40) + (bright ? 60 : 0)
 
-  return `\x1B[${code}m${str}\x1B[0m`;
-};
-
+  return `\x1B[${code}m${str}\x1B[0m`
+}
 
 export function truncate(str, len, end = '…') {
-  return (str.length < len) ? str : str.slice(0, len) + end;
-};
-
+  return str.length < len ? str : str.slice(0, len) + end
+}
 
 function stringify(arg = '', type = '') {
   if (type === '%s' || type === '%d') {
-    return String(arg);
+    return String(arg)
   }
 
   // check that each item has the .toParts() method that misc.alignRecords uses
   // or else it will throw
   if (type === '%r') {
-    if (Array.isArray(arg) && arg.every(record => ('toParts' in record))) {
-      return '\n' + alignRecords(arg).map(group => group.join('\n')).join('\n');
+    if (Array.isArray(arg) && arg.every((record) => 'toParts' in record)) {
+      return (
+        '\n' +
+        alignRecords(arg)
+          .map((group) => group.join('\n'))
+          .join('\n')
+      )
     }
 
-    return String(arg);
+    return String(arg)
   }
 
   // util.inspect has pretty colors for objects
   if (typeof arg === 'object') {
-    const str = util.inspect(arg, { colors: true });
-    return (str.match('\n')) ? `\n${str}\n` : str;
+    const str = util.inspect(arg, { colors: true })
+    return str.match('\n') ? `\n${str}\n` : str
   }
 
-  return String(arg);
+  return String(arg)
 }
 
-
 export function format(msg, ...args) {
-  const hasFormatters = (typeof msg === 'string' && msg.match(/%[a-z]/));
+  const hasFormatters = typeof msg === 'string' && msg.match(/%[a-z]/)
 
   // replace each format marker in message string with the formatted arg
   // (or just add formatted message to output if no args)
-  let output = (hasFormatters && args.length)
-    ? msg.replace(/%([a-z])/g, type => stringify(args.shift(), type))
-    : stringify(msg);
+  let output =
+    hasFormatters && args.length
+      ? msg.replace(/%([a-z])/g, (type) => stringify(args.shift(), type))
+      : stringify(msg)
 
   // add padding for printing surplus args left over
-  if (args.length) output += ' ';
+  if (args.length) output += ' '
 
   // print args that didn't have a formatter
-  output += args.map(arg => stringify(arg)).join(' ');
+  output += args.map((arg) => stringify(arg)).join(' ')
 
   // remove hanging newline at end and add indentation
-  output = output.replace(/\n$/, '');
-  output = output.replace(/\n/g, '\n    ');
+  output = output.replace(/\n$/, '')
+  output = output.replace(/\n/g, '\n    ')
 
-  return output;
-};
-
+  return output
+}
 
 /**
  * Map fn() n times
  */
 export function map_n<T>(fn: () => T, n: number): T[] {
-  const results = [];
+  const results = []
 
   for (let i = 0; i < n; i++) {
-    results.push(fn());
+    results.push(fn())
   }
 
-  return results;
-};
-
+  return results
+}
 
 /**
  * Call fn after n calls
  */
 export function after_n(fn, n) {
-  let count = n;
+  let count = n
 
   return (...args) => {
-    count--;
-    if (count <= 0) return fn(...args);
-  };
-};
-
+    count--
+    if (count <= 0) return fn(...args)
+  }
+}
 
 /**
  * Deep equality check
  */
 export function equals(a, b) {
-  if (a === b) return true;
-  if (typeof a !== 'undefined' && typeof b === 'undefined') return false;
-  if (typeof a === 'undefined' && typeof b !== 'undefined') return false;
+  if (a === b) return true
+  if (typeof a !== 'undefined' && typeof b === 'undefined') return false
+  if (typeof a === 'undefined' && typeof b !== 'undefined') return false
 
   if (Array.isArray(a) !== Array.isArray(b)) {
-    return false;
+    return false
   }
 
   if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
+    if (a.length !== b.length) return false
 
     for (let i = 0; i < a.length; i++) {
-      if (!equals(a[i], b[i])) return false;
+      if (!equals(a[i], b[i])) return false
     }
 
-    return true;
+    return true
   }
 
   if (a instanceof Object && b instanceof Object) {
-    const a_keys = Object.keys(a);
-    const b_keys = Object.keys(b);
+    const a_keys = Object.keys(a)
+    const b_keys = Object.keys(b)
 
     if (a_keys.length !== b_keys.length) {
-      return false;
+      return false
     }
 
-    return a_keys.every(key => equals(a[key], b[key]));
+    return a_keys.every((key) => equals(a[key], b[key]))
   }
 
-  return false;
-};
+  return false
+}

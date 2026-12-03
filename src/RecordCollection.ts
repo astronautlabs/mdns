@@ -1,6 +1,6 @@
 export interface HashableRecord {
-  hash: string;
-  conflictsWith?(record: HashableRecord);
+  hash: string
+  conflictsWith?(record: HashableRecord)
 }
 
 /**
@@ -18,24 +18,24 @@ export class RecordCollection<T extends HashableRecord> {
    * @param {ResorceRecord[]} [records] - optional starting records
    */
   constructor(records: T[] = []) {
-    this._records = {};
+    this._records = {}
 
-    if (records) this.addEach(records);
+    if (records) this.addEach(records)
   }
 
-  size: number = 0;
-  private _records: Record<string, T>;
+  size: number = 0
+  private _records: Record<string, T>
 
   has(record: T) {
-    return record.hash in this._records;
+    return record.hash in this._records
   }
 
   hasEach(records: RecordCollection<T> | T[]) {
-    return records.every(record => this.has(record));
+    return records.every((record) => this.has(record))
   }
 
   hasAny(records: RecordCollection<T> | T[]) {
-    return !!this.intersection(records).size;
+    return !!this.intersection(records).size
   }
 
   /**
@@ -49,80 +49,80 @@ export class RecordCollection<T extends HashableRecord> {
    *   collection.get(B) === A  - returns object A, not B
    */
   get(record) {
-    return (this.has(record)) ? this._records[record.hash] : undefined;
+    return this.has(record) ? this._records[record.hash] : undefined
   }
 
   add(record: T) {
     if (!this.has(record)) {
-      this._records[record.hash] = record;
-      this.size++;
+      this._records[record.hash] = record
+      this.size++
     }
   }
 
   addEach(records: T[]) {
-    records.forEach(record => this.add(record));
+    records.forEach((record) => this.add(record))
   }
 
   delete(record) {
     if (this.has(record)) {
-      delete this._records[record.hash];
-      this.size--;
+      delete this._records[record.hash]
+      this.size--
     }
   }
 
   clear() {
-    this._records = {};
-    this.size = 0;
+    this._records = {}
+    this.size = 0
   }
 
   rebuild() {
-    const records = this.toArray();
+    const records = this.toArray()
 
-    this.clear();
-    this.addEach(records);
+    this.clear()
+    this.addEach(records)
   }
 
   toArray() {
-    return Object.values(this._records);
+    return Object.values(this._records)
   }
 
   forEach(fn: (record: T) => void) {
-    this.toArray().forEach(x => fn(x));
+    this.toArray().forEach((x) => fn(x))
   }
 
   /**
    * @return {RecordCollection} - a new record collection
    */
   filter(fn: (record: T) => boolean) {
-    return new RecordCollection(this.toArray().filter(record => fn(record)));
+    return new RecordCollection(this.toArray().filter((record) => fn(record)))
   }
 
   /**
    * @return {RecordCollection} - a new record collection
    */
   reject(fn: (record: T) => boolean) {
-    return this.filter(r => !fn(r));
+    return this.filter((r) => !fn(r))
   }
 
   /**
    * @return {Ts[]} - array, not a new record collection
    */
   map<U>(fn: (record: T) => U): U[] {
-    return this.toArray().map(r => fn(r));
+    return this.toArray().map((r) => fn(r))
   }
 
-  reduce(fn: (previousValue: T, currentValue: T, currentIndex: number) => T);
-  reduce<R>(fn: (previousValue: R, currentValue: T, currentIndex: number) => R, initialValue: R);
+  reduce(fn: (previousValue: T, currentValue: T, currentIndex: number) => T)
+  reduce<R>(fn: (previousValue: R, currentValue: T, currentIndex: number) => R, initialValue: R)
   reduce<R>(fn: (previousValue: R, currentValue: T, currentIndex: number) => R, initialValue?: R) {
-    return this.toArray().reduce((pv, cv, ci) => fn(pv, cv, ci), initialValue);
+    return this.toArray().reduce((pv, cv, ci) => fn(pv, cv, ci), initialValue)
   }
 
   some(fn: (record: T) => boolean) {
-    return this.toArray().some(r => fn(r));
+    return this.toArray().some((r) => fn(r))
   }
 
   every(fn: (record: T) => boolean) {
-    return this.toArray().every(r => fn(r));
+    return this.toArray().every((r) => fn(r))
   }
 
   /**
@@ -130,13 +130,11 @@ export class RecordCollection<T extends HashableRecord> {
    * @return {boolean}
    */
   equals(values: RecordCollection<T> | T[]) {
-    const otherSet = (values instanceof RecordCollection)
-      ? values
-      : new RecordCollection(values);
+    const otherSet = values instanceof RecordCollection ? values : new RecordCollection(values)
 
-    if (this.size !== otherSet.size) return false;
+    if (this.size !== otherSet.size) return false
 
-    return this.every(record => otherSet.has(record));
+    return this.every((record) => otherSet.has(record))
   }
 
   /**
@@ -147,11 +145,9 @@ export class RecordCollection<T extends HashableRecord> {
    * @return {RecordCollection}
    */
   difference(values) {
-    const otherSet = (values instanceof RecordCollection)
-      ? values
-      : new RecordCollection(values);
+    const otherSet = values instanceof RecordCollection ? values : new RecordCollection(values)
 
-    return this.reject(record => otherSet.has(record));
+    return this.reject((record) => otherSet.has(record))
   }
 
   /**
@@ -162,11 +158,9 @@ export class RecordCollection<T extends HashableRecord> {
    * @return {RecordCollection}
    */
   intersection(values: RecordCollection<T> | T[]) {
-    const otherSet = (values instanceof RecordCollection)
-      ? values
-      : new RecordCollection(values);
+    const otherSet = values instanceof RecordCollection ? values : new RecordCollection(values)
 
-    return this.filter(record => otherSet.has(record));
+    return this.filter((record) => otherSet.has(record))
   }
 
   /**
@@ -190,18 +184,17 @@ export class RecordCollection<T extends HashableRecord> {
    * can be used that we're not currently using.
    */
   getConflicts(values: RecordCollection<T> | T[]) {
-    let otherSet = (values instanceof RecordCollection)
-      ? values
-      : new RecordCollection(values);
+    let otherSet = values instanceof RecordCollection ? values : new RecordCollection(values)
 
     // remove records that aren't conflicts
-    const thisSet = this.difference(otherSet);
-    otherSet = otherSet.difference(this);
+    const thisSet = this.difference(otherSet)
+    otherSet = otherSet.difference(this)
 
     // find all records from the other set that conflict
-    const conflicts = otherSet.filter(otherRecord =>
-      thisSet.some(thisRecord => thisRecord.conflictsWith?.(otherRecord) ?? false));
+    const conflicts = otherSet.filter((otherRecord) =>
+      thisSet.some((thisRecord) => thisRecord.conflictsWith?.(otherRecord) ?? false)
+    )
 
-    return conflicts.toArray();
+    return conflicts.toArray()
   }
 }

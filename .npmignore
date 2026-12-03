@@ -10,3 +10,6 @@ dist/**/*.test.js
 dist/**/test-mocks.js
 jest.config.ts
 jest.setup.ts
+eslint.config.ts
+prettier.config.mts
+.prettierignore

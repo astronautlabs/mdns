@@ -1,9 +1,9 @@
-import { EventEmitter } from 'node:events';
-import { TimerContainer } from './TimerContainer';
-import { ResourceRecord } from './ResourceRecord';
-import { QueryRecord } from './QueryRecord';
+import { EventEmitter } from 'node:events'
+import { TimerContainer } from './TimerContainer'
+import { ResourceRecord } from './ResourceRecord'
+import { QueryRecord } from './QueryRecord'
 
-const ONE_SECOND = 1000;
+const ONE_SECOND = 1000
 
 /**
  * @class
@@ -31,70 +31,66 @@ export class ExpiringRecordCollection extends EventEmitter {
    * @param {string} [description]       - optional description for debugging
    */
   constructor(records?: ResourceRecord[], description?: string) {
-    super();
+    super()
 
     // make debugging easier, who owns this / what it is
-    this._desc = description;
+    this._desc = description
 
-    this._records = {};         // record.hash: record
-    this._related = {};         // record.namehash: Set() of record hashes
-    this._insertionTime = {};   // record.hash: Date.now()
-    this._timerContainers = {}; // record.hash: new TimerContainer()
+    this._records = {} // record.hash: record
+    this._related = {} // record.namehash: Set() of record hashes
+    this._insertionTime = {} // record.hash: Date.now()
+    this._timerContainers = {} // record.hash: new TimerContainer()
 
-    this.size = 0;
-    if (records) 
-      this.addEach(records);
+    this.size = 0
+    if (records) this.addEach(records)
   }
 
-  private _desc: string;
-  private _records: Record<string, ResourceRecord>;
-  private _related: Record<string, Set<string>>;
-  private _insertionTime: Record<string, number>;
-  private _timerContainers: Record<string, TimerContainer>;
-  size = 0;
+  private _desc: string
+  private _records: Record<string, ResourceRecord>
+  private _related: Record<string, Set<string>>
+  private _insertionTime: Record<string, number>
+  private _timerContainers: Record<string, TimerContainer>
+  size = 0
 
   /**
    * Adds record. Re-added records refresh TTL expiration timers.
    * @param {ResourceRecord} record
    */
   add(record: ResourceRecord) {
-    const id = record.hash;
-    const group = record.namehash;
+    const id = record.hash
+    const group = record.namehash
 
     // expire TTL=0 goodbye records instead
-    if (record.ttl === 0) return this.setToExpire(record);
+    if (record.ttl === 0) return this.setToExpire(record)
 
     // [debug.verbose]: #add(): ${record}
     // [debug.verbose]:     to: ${this._desc}
 
     // only increment size if the record is new
-    if (!this._records[id]) this.size++;
+    if (!this._records[id]) this.size++
 
     // keep track of related records (same name, type, and class)
-    if (!this._related[group]) this._related[group] = new Set();
+    if (!this._related[group]) this._related[group] = new Set()
 
     // remove any old timers
-    if (this._timerContainers[id]) this._timerContainers[id].clear();
+    if (this._timerContainers[id]) this._timerContainers[id].clear()
 
-    this._records[id] = record;
-    this._related[group].add(id);
-    this._insertionTime[id] = Date.now();
-    this._timerContainers[id] = new TimerContainer();
+    this._records[id] = record
+    this._related[group].add(id)
+    this._insertionTime[id] = Date.now()
+    this._timerContainers[id] = new TimerContainer()
 
     // do reissue/expired timers
-    this._schedule(record);
+    this._schedule(record)
   }
-
 
   addEach(records: ResourceRecord[]) {
-    records.forEach(record => this.add(record));
+    records.forEach((record) => this.add(record))
   }
-
 
   has(record: ResourceRecord) {
-    return Object.hasOwnProperty.call(this._records, record.hash);
+    return Object.hasOwnProperty.call(this._records, record.hash)
   }
-
 
   /**
    * Checks if a record was added to the collection within a given range
@@ -104,12 +100,10 @@ export class ExpiringRecordCollection extends EventEmitter {
    * @return {boolean}
    */
   hasAddedWithin(record: ResourceRecord, range: number) {
-    const then = this._insertionTime[record.hash];
+    const then = this._insertionTime[record.hash]
 
-    return Number(then) === then &&
-           (range * ONE_SECOND) >= (Date.now() - then);
+    return Number(then) === then && range * ONE_SECOND >= Date.now() - then
   }
-
 
   /**
    * Returns a *clone* of originally added record that matches requested record.
@@ -120,42 +114,40 @@ export class ExpiringRecordCollection extends EventEmitter {
    * @return {ResourceRecord|undefined}
    */
   get(record: ResourceRecord) {
-    if (!this.has(record)) return undefined;
+    if (!this.has(record)) return undefined
 
-    const then = this._insertionTime[record.hash];
-    const elapsed = ~~((Date.now() - then) / ONE_SECOND);
-    const clone = record.clone();
+    const then = this._insertionTime[record.hash]
+    const elapsed = ~~((Date.now() - then) / ONE_SECOND)
+    const clone = record.clone()
 
-    clone.ttl -= elapsed;
+    clone.ttl -= elapsed
 
-    return clone;
+    return clone
   }
-
 
   /**
    * @emits 'expired' w/ the expiring record
    */
   delete(record: ResourceRecord) {
-    if (!this.has(record)) return;
+    if (!this.has(record)) return
 
-    const id = record.hash;
-    const group = record.namehash;
+    const id = record.hash
+    const group = record.namehash
 
-    this.size--;
-    this._timerContainers[id].clear();
+    this.size--
+    this._timerContainers[id].clear()
 
-    delete this._records[id];
-    delete this._insertionTime[id];
-    delete this._timerContainers[id];
+    delete this._records[id]
+    delete this._insertionTime[id]
+    delete this._timerContainers[id]
 
-    if (this._related[group]) this._related[group].delete(id);
+    if (this._related[group]) this._related[group].delete(id)
 
     // [debug.verbose]: deleting: ${record}
     // [debug.verbose]:     from: ${this._desc}
 
-    this.emit('expired', record);
+    this.emit('expired', record)
   }
-
 
   /**
    * Deletes all records, clears all timers, resets size to 0
@@ -163,35 +155,33 @@ export class ExpiringRecordCollection extends EventEmitter {
   clear() {
     // [debug.verbose]: #clear()
 
-    this.removeAllListeners();
-    Object.values(this._timerContainers).forEach(timers => timers.clear());
+    this.removeAllListeners()
+    Object.values(this._timerContainers).forEach((timers) => timers.clear())
 
-    this.size = 0;
-    this._records = {};
-    this._related = {};
-    this._insertionTime = {};
-    this._timerContainers = {};
+    this.size = 0
+    this._records = {}
+    this._related = {}
+    this._insertionTime = {}
+    this._timerContainers = {}
   }
-
 
   /**
    * Sets record to be deleted in 1s, but doesn't immediately delete it
    */
   setToExpire(record: ResourceRecord) {
     // can't expire unknown records
-    if (!this.has(record)) return;
+    if (!this.has(record)) return
 
     // don't reset expire timer if this gets called again, say due to
     // repeated goodbyes. only one timer (expire) would be set in this case
-    if (this._timerContainers[record.hash].count() === 1) return;
+    if (this._timerContainers[record.hash].count() === 1) return
 
     // [debug.verbose]: #setToExpire(): ${record}
     // [debug.verbose]:             on: ${this._desc}
 
-    this._timerContainers[record.hash].clear();
-    this._timerContainers[record.hash].set(() => this.delete(record), ONE_SECOND);
+    this._timerContainers[record.hash].clear()
+    this._timerContainers[record.hash].set(() => this.delete(record), ONE_SECOND)
   }
-
 
   /**
    * Flushes any other records that have the same name, class, and type
@@ -200,25 +190,23 @@ export class ExpiringRecordCollection extends EventEmitter {
    */
   flushRelated(record: ResourceRecord) {
     // only flush records that have cache-flush bit set
-    if (!record.isUnique) return;
+    if (!record.isUnique) return
 
     this._getRelatedRecords(record.namehash).forEach((related) => {
       // can't flush itself
-      if (related.equals(record)) return;
+      if (related.equals(record)) return
 
       // only flush records added more than 1s ago
-      if (!this.hasAddedWithin(related, 1)) this.setToExpire(related);
-    });
+      if (!this.hasAddedWithin(related, 1)) this.setToExpire(related)
+    })
   }
-
 
   /**
    * Records with original TTLs (not reduced ttl clones)
    */
   toArray() {
-    return Object.values(this._records);
+    return Object.values(this._records)
   }
-
 
   /**
    * Checks if collection contains any other records with the same name, type,
@@ -229,13 +217,11 @@ export class ExpiringRecordCollection extends EventEmitter {
    * @return {boolean}
    */
   hasConflictWith(record: ResourceRecord) {
-    if (!record.isUnique) return false;
+    if (!record.isUnique) return false
 
-    return !!this._getRelatedRecords(record.namehash)
-      .filter(related => !related.equals(record))
-      .length;
+    return !!this._getRelatedRecords(record.namehash).filter((related) => !related.equals(record))
+      .length
   }
-
 
   /**
    * Finds any records in collection that matches name, type, and class of a
@@ -250,10 +236,8 @@ export class ExpiringRecordCollection extends EventEmitter {
     // [debug.verbose]: #find(): "${query.name}" type: ${query.qtype}
     // [debug.verbose]:      in: ${this._desc}
 
-
-    return this._filterTTL(this._getRelatedRecords(query.namehash), cutoff);
+    return this._filterTTL(this._getRelatedRecords(query.namehash), cutoff)
   }
-
 
   /**
    * Gets all any records in collection with a TTL above the cutoff percentage.
@@ -264,19 +248,17 @@ export class ExpiringRecordCollection extends EventEmitter {
    */
   getAboveTTL(cutoff = 0.25) {
     // [debug.verbose]: #getAboveTTL(): %${cutoff * 100}
-    return this._filterTTL(this.toArray(), cutoff);
+    return this._filterTTL(this.toArray(), cutoff)
   }
-
 
   /**
    * Gets records that have same name, type, and class.
    */
   _getRelatedRecords(namehash: string) {
-    return (this._related[namehash] && this._related[namehash].size)
-      ? [...this._related[namehash]].map(id => this._records[id])
-      : [];
+    return this._related[namehash] && this._related[namehash].size
+      ? [...this._related[namehash]].map((id) => this._records[id])
+      : []
   }
-
 
   /**
    * Filters given records by their TTL.
@@ -288,22 +270,21 @@ export class ExpiringRecordCollection extends EventEmitter {
    */
   _filterTTL(records: ResourceRecord[], cutoff: number) {
     return records.reduce((result, record) => {
-      const then = this._insertionTime[record.hash];
-      const elapsed = ~~((Date.now() - then) / ONE_SECOND);
-      const percent = (record.ttl - elapsed) / record.ttl;
+      const then = this._insertionTime[record.hash]
+      const elapsed = ~~((Date.now() - then) / ONE_SECOND)
+      const percent = (record.ttl - elapsed) / record.ttl
 
       // [debug.verbose]: └── ${record} @ ${~~(percent*100)}%'
 
       if (percent >= cutoff) {
-        const clone = record.clone();
-        clone.ttl -= elapsed;
-        result.push(clone);
+        const clone = record.clone()
+        clone.ttl -= elapsed
+        result.push(clone)
       }
 
-      return result;
-    }, []);
+      return result
+    }, [])
   }
-
 
   /**
    * Sets expiration/reissue timers for a record.
@@ -317,17 +298,17 @@ export class ExpiringRecordCollection extends EventEmitter {
    * @param {ResouceRecords} record
    */
   _schedule(record: ResourceRecord) {
-    const id = record.hash;
-    const ttl = record.ttl * ONE_SECOND;
+    const id = record.hash
+    const ttl = record.ttl * ONE_SECOND
 
-    const expired = () => this.delete(record);
-    const reissue = () => this.emit('reissue', record);
-    const random = (min, max) => Math.random() * (max - min) + min;
+    const expired = () => this.delete(record)
+    const reissue = () => this.emit('reissue', record)
+    const random = (min, max) => Math.random() * (max - min) + min
 
-    this._timerContainers[id].setLazy(reissue, ttl * random(0.80, 0.82));
-    this._timerContainers[id].setLazy(reissue, ttl * random(0.85, 0.87));
-    this._timerContainers[id].setLazy(reissue, ttl * random(0.90, 0.92));
-    this._timerContainers[id].setLazy(reissue, ttl * random(0.95, 0.97));
-    this._timerContainers[id].set(expired, ttl);
+    this._timerContainers[id].setLazy(reissue, ttl * random(0.8, 0.82))
+    this._timerContainers[id].setLazy(reissue, ttl * random(0.85, 0.87))
+    this._timerContainers[id].setLazy(reissue, ttl * random(0.9, 0.92))
+    this._timerContainers[id].setLazy(reissue, ttl * random(0.95, 0.97))
+    this._timerContainers[id].set(expired, ttl)
   }
 }
