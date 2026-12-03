@@ -2,6 +2,8 @@ node_modules/
 coverage/
 .github/
 .coderabbit.yaml
+.release-please-manifest.json
+release-please-config.json
 src/**/*.test.ts
 src/**/test-mocks.ts
 dist/**/*.test.js

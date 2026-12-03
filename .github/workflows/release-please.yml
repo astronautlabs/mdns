@@ -1,0 +1,72 @@
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  # Run by hand to refresh the release PR, e.g. after relabelling merged PRs.
+  workflow_dispatch:
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  # release-please's own "nothing user-facing" skip never fires with
+  # changelog-type: github, so only let releasable pushes through.
+  # Reads commit subjects, which assumes PRs are squash-merged.
+  # A push that releases nothing still goes through while a release PR is
+  # open, so that PR's notes list everything merged since the last release.
+  gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      releasable: ${{ steps.check.outputs.releasable }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASABLE: '^((feat|fix|perf|revert)(\([^)]*\))?!?: |[a-z]+(\([^)]*\))?!: |build\(deps\): |Revert |chore(\([^)]*\))?: release v?[0-9])'
+        run: |
+          # Read from the event file: a push of many commits is too large for
+          # an environment variable. A manual run has no commits and passes.
+          if jq -e --arg re "$RELEASABLE" '[.commits[]?.message] | (length == 0) or (length >= 2048) or ([.[] | (split("\n")[0] | test($re)) or test("\nBREAKING[- ]CHANGE: ") or test("\nRelease-As: "; "i")] | any)' "$GITHUB_EVENT_PATH" > /dev/null; then
+            echo "releasable=true" >> "$GITHUB_OUTPUT"
+          elif [ "$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label 'autorelease: pending' --json number --jq length)" != 0 ]; then
+            echo "releasable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "releasable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  release-please:
+    needs: gate
+    if: ${{ needs.gate.outputs.releasable == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # No inputs: setting release-type here would ignore release-please-config.json.
+      - uses: googleapis/release-please-action@v5
+        id: release
+
+  # Tags pushed with GITHUB_TOKEN don't trigger tag workflows, so dispatch the
+  # publish explicitly at the new tag. A job of its own, so that a failed
+  # dispatch can be re-run without running release-please again, which would
+  # no longer report the release as created.
+  publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

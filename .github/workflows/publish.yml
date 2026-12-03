@@ -1,0 +1,82 @@
+name: Publish
+
+on:
+  # release-please dispatches this at the tag it created; a hand-pushed tag
+  # triggers it directly.
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+
+jobs:
+  publish:
+    if: github.repository == 'SignalK/mdns'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Validate version is strict semver
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # MAJOR.MINOR.PATCH with optional -prerelease and +build (semver.org BNF)
+          if ! printf '%s' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+            echo "::error::Tag '$GITHUB_REF_NAME' is not strict semver - refusing to publish."
+            exit 1
+          fi
+          # Build metadata may contain hyphens too; only a pre-release makes a beta.
+          case "${VERSION%%+*}" in
+            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # npm publishes package.json's version, so a tag naming another one
+      # would publish the wrong version, for good.
+      - name: Check the tag names package.json's version
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          PACKAGE_VERSION=$(jq -r .version package.json)
+          if [ "${VERSION#v}" != "$PACKAGE_VERSION" ]; then
+            echo "::error::Tag '$VERSION' does not match package.json version '$PACKAGE_VERSION' - refusing to publish."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - run: npm ci
+      # Builds and runs the tests that need no real network.
+      - run: npm run test:ci
+
+      - name: Publish (OIDC trusted publishing, no token)
+        run: |
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
+            npm publish --provenance --access public --tag beta
+          else
+            npm publish --provenance --access public
+          fi
+
+  # release-please creates its own Release; only a hand-pushed tag needs one.
+  release:
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ needs.publish.outputs.prerelease == 'true' }}
