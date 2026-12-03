@@ -1,3 +1,5 @@
+import { describe, it, beforeEach, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
@@ -7,9 +9,8 @@ import { ARecord, NSECRecord, PTRRecord, TXTRecord } from './ResourceRecord'
 import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
 
 import * as Fake from './test-mocks'
-import { jest } from '@jest/globals'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('MulticastResponse', () => {
   const intf = Fake.NetworkInterface()
@@ -48,7 +49,7 @@ describe('MulticastResponse', () => {
       sinon.stub(response, '_send')
 
       response.start()
-      jest.advanceTimersByTime(120) // <-- the longest random delay possible
+      vi.advanceTimersByTime(120) // <-- the longest random delay possible
 
       expect(response._send).to.have.been.called
     })
@@ -61,33 +62,43 @@ describe('MulticastResponse', () => {
       response.defensive(true)
 
       response.start()
-      jest.advanceTimersByTime(0)
+      vi.advanceTimersByTime(0)
 
       expect(response._send).to.have.been.called
     })
   })
 
   describe('#stop()', () => {
-    it('should stop & remove listeners', function (done) {
-      const response = new MulticastResponse(intf, offswitch)
+    it(
+      'should stop & remove listeners',
+      withDone((done) => {
+        const response = new MulticastResponse(intf, offswitch)
 
-      response.on('stopped', () => {
-        expect(intf.off).to.have.been.called
-        expect(offswitch.off).to.have.been.called
+        response.on('stopped', () => {
+          expect(intf.off).to.have.been.called
+          expect(offswitch.off).to.have.been.called
+          done()
+        })
+
+        response.stop()
+      })
+    )
+
+    it(
+      'should not do anything if already stopped',
+      withDone((done) => {
+        const response = new MulticastResponse(intf, offswitch)
+
+        const stopped = sinon.spy()
+        response.on('stopped', stopped)
+
+        response.stop()
+        response.stop() // <-- does nothing
+
+        expect(stopped).to.have.been.calledOnce
         done()
       })
-
-      response.stop()
-    })
-
-    it('should not do anything if already stopped', function (done) {
-      const response = new MulticastResponse(intf, offswitch)
-
-      response.on('stopped', done) // <-- more than once throws error
-
-      response.stop()
-      response.stop() // <-- does nothing
-    })
+    )
   })
 
   describe('#_send()', () => {
@@ -111,15 +122,15 @@ describe('MulticastResponse', () => {
       response.repeat(3)
       response._send()
 
-      jest.advanceTimersByTime(1_000)
+      vi.advanceTimersByTime(1_000)
       expect(intf.send).to.have.callCount(2)
       expect(response.stop).to.not.have.been.called
 
-      jest.advanceTimersByTime(2_000)
+      vi.advanceTimersByTime(2_000)
       expect(intf.send).to.have.callCount(3)
       expect(response.stop).to.have.been.called
 
-      jest.advanceTimersByTime(4_000)
+      vi.advanceTimersByTime(4_000)
       expect(intf.send).to.not.have.callCount(4)
     })
   })
@@ -312,7 +323,7 @@ describe('UnicastResponse', () => {
       response._delay = 100
       response.start()
 
-      jest.advanceTimersByTime(100)
+      vi.advanceTimersByTime(100)
 
       expect(intf.send).to.have.been.called
     })
@@ -324,36 +335,42 @@ describe('UnicastResponse', () => {
       response.defensive(true)
       response.start()
 
-      jest.advanceTimersByTime(0)
+      vi.advanceTimersByTime(0)
 
       expect(intf.send).to.have.been.called
     })
 
-    it('should stop after packet is sent', (done) => {
-      const response = new UnicastResponse(intf, offswitch)
-      sinon.stub(response, '_makePacket')
-      intf.send.yields()
+    it(
+      'should stop after packet is sent',
+      withDone((done) => {
+        const response = new UnicastResponse(intf, offswitch)
+        sinon.stub(response, '_makePacket')
+        intf.send.yields()
 
-      response.on('stopped', () => done())
+        response.on('stopped', () => done())
 
-      response.defensive(true)
-      response.start()
-      jest.advanceTimersByTime(120)
-    })
+        response.defensive(true)
+        response.start()
+        vi.advanceTimersByTime(120)
+      })
+    )
   })
 
   describe('#stop()', () => {
-    it('should stop & remove listeners', function (done) {
-      const response = new UnicastResponse(intf, offswitch)
+    it(
+      'should stop & remove listeners',
+      withDone((done) => {
+        const response = new UnicastResponse(intf, offswitch)
 
-      response.on('stopped', () => {
-        expect(intf.off).to.have.been.called
-        expect(offswitch.off).to.have.been.called
-        done()
+        response.on('stopped', () => {
+          expect(intf.off).to.have.been.called
+          expect(offswitch.off).to.have.been.called
+          done()
+        })
+
+        response.stop()
       })
-
-      response.stop()
-    })
+    )
 
     it('should not do anything if already stopped', () => {
       const response = new UnicastResponse(intf, offswitch)

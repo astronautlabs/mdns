@@ -1,3 +1,5 @@
+import { describe, it, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import * as chai from 'chai'
 import { expect } from 'chai'
 import sinon from 'sinon'
@@ -5,11 +7,10 @@ import sinonChai from 'sinon-chai'
 import 'sinon-chai'
 chai.use(sinonChai)
 import { PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { jest } from '@jest/globals'
 
 import { ExpiringRecordCollection } from './ExpiringRecordCollection'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('ExpiringRecordCollection', function () {
   // SRV_1 & SRV_2 are related (same name, type) and will have the same namehash
@@ -28,7 +29,7 @@ describe('ExpiringRecordCollection', function () {
     it('should return false if it does not have record', () => {
       const collection = new ExpiringRecordCollection([TXT])
       expect(collection.has(TXT)).to.be.true
-      jest.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(5000)
       expect(collection.has(PTR)).to.be.false
     })
   })
@@ -79,20 +80,20 @@ describe('ExpiringRecordCollection', function () {
   describe('#hasAddedWithin()', function () {
     it('should be false if record does not exist yet', () => {
       const collection = new ExpiringRecordCollection([PTR])
-      jest.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(5000)
       expect(collection.hasAddedWithin(TXT, 1)).to.be.false
     })
 
     it('should be true if has been added in range', () => {
       const collection = new ExpiringRecordCollection([PTR])
-      jest.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(5000)
 
       expect(collection.hasAddedWithin(PTR, 6)).to.be.true
     })
 
     it("should be false if hasn't been added in range", () => {
       const collection = new ExpiringRecordCollection([PTR])
-      jest.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(5000)
 
       expect(collection.hasAddedWithin(PTR, 4)).to.be.false
     })
@@ -101,13 +102,13 @@ describe('ExpiringRecordCollection', function () {
   describe('#get()', function () {
     it('should return undefined if record does not exist', () => {
       const collection = new ExpiringRecordCollection([PTR])
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
       expect(collection.get(TXT)).to.be.undefined
     })
 
     it('should return clone of record with adjusted TTL', () => {
       const collection = new ExpiringRecordCollection([PTR])
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
 
       const clone = collection.get(PTR)
 
@@ -127,7 +128,7 @@ describe('ExpiringRecordCollection', function () {
     it('should remove record id from related group set', () => {
       const collection = new ExpiringRecordCollection([SRV_1, SRV_2])
       collection.delete(SRV_1)
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
 
       expect(collection.size).to.equal(1)
       expect((collection as any)._related[SRV_1.namehash].size).to.equal(1)
@@ -140,16 +141,19 @@ describe('ExpiringRecordCollection', function () {
       expect(collection.size).to.equal(0)
     })
 
-    it('should emit "expired" event with record', function (done) {
-      const collection = new ExpiringRecordCollection([PTR])
+    it(
+      'should emit "expired" event with record',
+      withDone((done) => {
+        const collection = new ExpiringRecordCollection([PTR])
 
-      collection.on('expired', (result) => {
-        expect(result).to.equal(PTR)
-        done()
+        collection.on('expired', (result) => {
+          expect(result).to.equal(PTR)
+          done()
+        })
+
+        collection.delete(PTR)
       })
-
-      collection.delete(PTR)
-    })
+    )
   })
 
   describe('#clear()', function () {
@@ -166,7 +170,7 @@ describe('ExpiringRecordCollection', function () {
       const collection = new ExpiringRecordCollection([PTR])
 
       collection.setToExpire(PTR)
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
 
       expect(collection.size).to.equal(0)
     })
@@ -175,7 +179,7 @@ describe('ExpiringRecordCollection', function () {
       const collection = new ExpiringRecordCollection([PTR])
 
       collection.setToExpire(TXT)
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
 
       expect(collection.size).to.equal(1)
     })
@@ -185,9 +189,9 @@ describe('ExpiringRecordCollection', function () {
 
       collection.setToExpire(PTR)
 
-      jest.advanceTimersByTime(500)
+      vi.advanceTimersByTime(500)
       collection.setToExpire(PTR) // should NOT reset timer to 1s
-      jest.advanceTimersByTime(500) // delete should have fired
+      vi.advanceTimersByTime(500) // delete should have fired
       expect(collection.size).to.equal(0)
     })
   })
@@ -197,7 +201,7 @@ describe('ExpiringRecordCollection', function () {
       const collection = new ExpiringRecordCollection([SRV_1, TXT, PTR])
       sinon.stub(collection, 'setToExpire')
 
-      jest.advanceTimersByTime(2000)
+      vi.advanceTimersByTime(2000)
       collection.flushRelated(SRV_2)
 
       expect(collection.setToExpire).to.have.been.calledWith(SRV_1)
@@ -207,7 +211,7 @@ describe('ExpiringRecordCollection', function () {
       const collection = new ExpiringRecordCollection([SRV_1, TXT, PTR])
       sinon.stub(collection, 'setToExpire')
 
-      jest.advanceTimersByTime(500)
+      vi.advanceTimersByTime(500)
       collection.flushRelated(SRV_2)
 
       expect(collection.setToExpire).to.not.have.been.called
@@ -217,7 +221,7 @@ describe('ExpiringRecordCollection', function () {
       const collection = new ExpiringRecordCollection([SRV_1, TXT, PTR])
       sinon.stub(collection, 'setToExpire')
 
-      jest.advanceTimersByTime(2000)
+      vi.advanceTimersByTime(2000)
       collection.flushRelated(TXT)
 
       expect(collection.setToExpire).to.not.have.been.called
@@ -237,7 +241,7 @@ describe('ExpiringRecordCollection', function () {
     it('should return array of its records', () => {
       const expiringRecordCollection = new ExpiringRecordCollection([TXT])
       expect(expiringRecordCollection.toArray()).to.eql([TXT])
-      jest.advanceTimersByTime(10_000)
+      vi.advanceTimersByTime(10_000)
     })
   })
 
@@ -267,13 +271,13 @@ describe('ExpiringRecordCollection', function () {
     it('should return an array of records with the same name', () => {
       const collection = new ExpiringRecordCollection([PTR])
       expect(collection._getRelatedRecords(PTR.namehash)).to.eql([PTR])
-      jest.advanceTimersByTime(5_000)
+      vi.advanceTimersByTime(5_000)
     })
 
     it('should return an empty array if no related records exist', () => {
       const collection = new ExpiringRecordCollection([PTR])
       expect(collection._getRelatedRecords('???')).to.eql([])
-      jest.advanceTimersByTime(5_000)
+      vi.advanceTimersByTime(5_000)
     })
   })
 
@@ -281,7 +285,7 @@ describe('ExpiringRecordCollection', function () {
     it('should only return records with TTLs > cutoff', () => {
       const collection = new ExpiringRecordCollection([SRV_1])
 
-      jest.advanceTimersByTime(8_000)
+      vi.advanceTimersByTime(8_000)
       const results = collection._filterTTL([SRV_1, SRV_2], 0.5)
 
       expect(results).to.have.lengthOf(1)
@@ -293,13 +297,13 @@ describe('ExpiringRecordCollection', function () {
       const results = collection._filterTTL([SRV_1], 0.5)
 
       expect(results).to.not.equal([SRV_1])
-      jest.advanceTimersByTime(5_000)
+      vi.advanceTimersByTime(5_000)
     })
 
     it('should subtract elapsed TTL for records', () => {
       const collection = new ExpiringRecordCollection([SRV_1])
 
-      jest.advanceTimersByTime(4_000)
+      vi.advanceTimersByTime(4_000)
       const results = collection._filterTTL([SRV_1], 0.5)
 
       expect(results).to.have.lengthOf(1)
@@ -312,7 +316,7 @@ describe('ExpiringRecordCollection', function () {
       const collection = new ExpiringRecordCollection([PTR])
       sinon.stub(collection, 'emit')
 
-      jest.advanceTimersByTime(10_000)
+      vi.advanceTimersByTime(10_000)
 
       expect(collection.emit)
         .to.have.been.callCount(5)

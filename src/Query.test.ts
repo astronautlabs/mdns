@@ -1,3 +1,5 @@
+import { describe, it, afterEach, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
@@ -8,9 +10,8 @@ import { ExpiringRecordCollection } from './ExpiringRecordCollection'
 import { Query } from './Query'
 
 import * as Fake from './test-mocks'
-import { jest } from '@jest/globals'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('Query', () => {
   // reset all stubbed functions after each test
@@ -102,7 +103,7 @@ describe('Query', () => {
       expect((query as any)._startTimer).to.have.not.been.called
       expect((query as any)._send).to.have.not.been.called
 
-      jest.advanceTimersByTime(120)
+      vi.advanceTimersByTime(120)
 
       expect((query as any)._startTimer).to.have.been.called
       expect((query as any)._send).to.have.been.called
@@ -302,69 +303,78 @@ describe('Query', () => {
   })
 
   describe('#_onAnswer()', () => {
-    it('should check incoming records for answers to questions', function (done) {
-      const networkInterface = Fake.NetworkInterface()
-      const offswitch = Fake.EventEmitter()
-      networkInterface.cache = new ExpiringRecordCollection()
+    it(
+      'should check incoming records for answers to questions',
+      withDone((done) => {
+        const networkInterface = Fake.NetworkInterface()
+        const offswitch = Fake.EventEmitter()
+        networkInterface.cache = new ExpiringRecordCollection()
 
-      const query = new Query(networkInterface, offswitch)
+        const query = new Query(networkInterface, offswitch)
 
-      const answer = new AAAARecord({ name: 'Record' }) // answsers
-      const related = new ARecord({ name: 'Related' }) // doesn't
+        const answer = new AAAARecord({ name: 'Record' }) // answsers
+        const related = new ARecord({ name: 'Related' }) // doesn't
 
-      const packet = new Packet()
-      packet.setAnswers([answer])
-      packet.setAdditionals([related])
+        const packet = new Packet()
+        packet.setAnswers([answer])
+        packet.setAdditionals([related])
 
-      query.on('answer', (record, others) => {
-        expect(record).to.equal(answer)
-        expect(others).to.eql([related])
-        done()
+        query.on('answer', (record, others) => {
+          expect(record).to.equal(answer)
+          expect(others).to.eql([related])
+          done()
+        })
+
+        query.add({ name: 'Record' })
+        ;(query as any)._onAnswer(packet)
       })
+    )
 
-      query.add({ name: 'Record' })
-      ;(query as any)._onAnswer(packet)
-    })
+    it(
+      'should remove unique answers from questions list',
+      withDone((done) => {
+        const networkInterface = Fake.NetworkInterface()
+        const offswitch = Fake.EventEmitter()
+        networkInterface.cache = new ExpiringRecordCollection()
 
-    it('should remove unique answers from questions list', function (done) {
-      const networkInterface = Fake.NetworkInterface()
-      const offswitch = Fake.EventEmitter()
-      networkInterface.cache = new ExpiringRecordCollection()
+        const query = new Query(networkInterface, offswitch)
 
-      const query = new Query(networkInterface, offswitch)
+        const packet = new Packet()
+        packet.setAnswers([new AAAARecord({ name: 'Unique' })])
 
-      const packet = new Packet()
-      packet.setAnswers([new AAAARecord({ name: 'Unique' })])
+        query.on('answer', () => {
+          expect((query as any)._knownAnswers.size).to.equal(0)
+          expect((query as any)._questions.size).to.equal(0)
+          done()
+        })
 
-      query.on('answer', () => {
-        expect((query as any)._knownAnswers.size).to.equal(0)
-        expect((query as any)._questions.size).to.equal(0)
-        done()
+        query.add({ name: 'Unique' })
+        ;(query as any)._onAnswer(packet)
       })
+    )
 
-      query.add({ name: 'Unique' })
-      ;(query as any)._onAnswer(packet)
-    })
+    it(
+      'should add shared records to known answer list instead',
+      withDone((done) => {
+        const networkInterface = Fake.NetworkInterface()
+        const offswitch = Fake.EventEmitter()
+        networkInterface.cache = new ExpiringRecordCollection()
 
-    it('should add shared records to known answer list instead', (done) => {
-      const networkInterface = Fake.NetworkInterface()
-      const offswitch = Fake.EventEmitter()
-      networkInterface.cache = new ExpiringRecordCollection()
+        const query = new Query(networkInterface, offswitch)
 
-      const query = new Query(networkInterface, offswitch)
+        const packet = new Packet()
+        packet.setAnswers([new PTRRecord({ name: 'Shared' })])
 
-      const packet = new Packet()
-      packet.setAnswers([new PTRRecord({ name: 'Shared' })])
+        query.on('answer', () => {
+          expect((query as any)._knownAnswers.size).to.equal(1)
+          expect((query as any)._questions.size).to.equal(1)
+          done()
+        })
 
-      query.on('answer', () => {
-        expect((query as any)._knownAnswers.size).to.equal(1)
-        expect((query as any)._questions.size).to.equal(1)
-        done()
+        query.add({ name: 'Shared' })
+        ;(query as any)._onAnswer(packet)
       })
-
-      query.add({ name: 'Shared' })
-      ;(query as any)._onAnswer(packet)
-    })
+    )
 
     it('should stop on first answer if query is non continuous', () => {
       const networkInterface = Fake.NetworkInterface()
@@ -575,7 +585,7 @@ describe('Query', () => {
       query.setTimeout(2000)
       ;(query as any)._startTimer()
 
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
 
       expect(query.emit).to.have.been.calledWith('timeout')
       expect((query as any)._isStopped).to.be.true

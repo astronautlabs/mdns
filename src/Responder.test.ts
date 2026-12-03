@@ -1,3 +1,5 @@
+import { describe, it, afterEach, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
@@ -7,13 +9,12 @@ import { NSECRecord, PTRRecord, ResourceRecord, SRVRecord, TXTRecord } from './R
 import { QueryRecord } from './QueryRecord'
 import { RType } from './constants'
 import { Responder } from './Responder'
-import { jest } from '@jest/globals'
 
 import * as Fake from './test-mocks'
 import { Probe } from './Probe'
 import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('Responder constructor', () => {
   const networkInterface = Fake.NetworkInterface()
@@ -173,15 +174,21 @@ describe('Responder', () => {
   })
 
   describe('#once()', () => {
-    it('should add a listener that gets removed after one use', function (done) {
-      const { responder } = harness(records, bridgeable)
+    it(
+      'should add a listener that gets removed after one use',
+      withDone((done) => {
+        const { responder } = harness(records, bridgeable)
 
-      // should only get called once
-      responder.once('event', done)
+        const listener = sinon.spy()
+        responder.once('event', listener)
 
-      responder.emit('event')
-      responder.emit('event')
-    })
+        responder.emit('event')
+        responder.emit('event')
+
+        expect(listener).to.have.been.calledOnce
+        done()
+      })
+    )
   })
 
   describe('#_addListeners()', () => {
@@ -217,12 +224,15 @@ describe('Responder', () => {
   })
 
   describe('#_stopActives()', () => {
-    it('should send stop event on offswith', function (done) {
-      const { responder } = harness(records, bridgeable)
-      responder._offswitch.once('stop', done)
+    it(
+      'should send stop event on offswith',
+      withDone((done) => {
+        const { responder } = harness(records, bridgeable)
+        responder._offswitch.once('stop', done)
 
-      responder._stopActives()
-    })
+        responder._stopActives()
+      })
+    )
   })
 
   describe('#_sendProbe()', () => {
@@ -233,23 +243,27 @@ describe('Responder', () => {
       expect(probe.add).to.have.been.calledWithMatch([SRV_1, TXT_1, NSEC_1])
     })
 
-    it('should onSuccess(true) if all records were found in cache', function (done) {
-      const { responder, cache, probe } = harness(records, bridgeable)
+    it(
+      'should onSuccess(true) if all records were found in cache',
+      withDone((done) => {
+        const { responder, cache, probe } = harness(records, bridgeable)
 
-      function onSuccess(wasCompletedEarly) {
-        expect(wasCompletedEarly).to.be.true
+        const onSuccess = sinon.spy((wasCompletedEarly: boolean) => {
+          expect(wasCompletedEarly).to.be.true
+        })
+
+        // alter stub behavior
+        cache.has.returns(true)
+
+        ;(responder as any)._sendProbe(onSuccess, _.noop)
+        expect(probe.add).to.not.have.been.called
+        expect(onSuccess).to.have.been.calledOnce
+
+        // reset stub behavior
+        cache.has.resetBehavior()
         done()
-      }
-
-      // alter stub behavior
-      cache.has.returns(true)
-
-      ;(responder as any)._sendProbe(onSuccess, _.noop)
-      expect(probe.add).to.not.have.been.called
-
-      // reset stub behavior
-      cache.has.resetBehavior()
-    })
+      })
+    )
 
     it('should reject records in the intferfaces cache (conflict)', () => {
       const { responder, cache, probe } = harness(records, bridgeable)
@@ -264,24 +278,30 @@ describe('Responder', () => {
       cache.hasConflictWith.withArgs(SRV_1).returns(false)
     })
 
-    it('should call onSuccess with true if probing completed early', function (done) {
-      const { responder, probe } = harness(records, bridgeable)
+    it(
+      'should call onSuccess with true if probing completed early',
+      withDone((done) => {
+        const { responder, probe } = harness(records, bridgeable)
 
-      function onSuccess(wasCompletedEarly) {
-        expect(wasCompletedEarly).to.be.true
-        done()
-      }
+        function onSuccess(wasCompletedEarly) {
+          expect(wasCompletedEarly).to.be.true
+          done()
+        }
 
-      ;(responder as any)._sendProbe(onSuccess, _.noop)
-      probe.emit('complete', true)
-    })
+        ;(responder as any)._sendProbe(onSuccess, _.noop)
+        probe.emit('complete', true)
+      })
+    )
 
-    it('should do onFail if any probe has a conflict', function (done) {
-      const { responder, probe } = harness(records, bridgeable)
+    it(
+      'should do onFail if any probe has a conflict',
+      withDone((done) => {
+        const { responder, probe } = harness(records, bridgeable)
 
-      ;(responder as any)._sendProbe(_.noop, done)
-      probe.emit('conflict')
-    })
+        ;(responder as any)._sendProbe(_.noop, done)
+        probe.emit('conflict')
+      })
+    )
   })
 
   describe('#_sendAnnouncement()', () => {
@@ -315,13 +335,16 @@ describe('Responder', () => {
       expect(goodbye.add).to.have.been.calledWithMatch([PTR_1, TXT_1, NSEC_1])
     })
 
-    it('should do callback when all goodbyes have been sent', function (done) {
-      const { responder, goodbye } = harness(records, bridgeable)
+    it(
+      'should do callback when all goodbyes have been sent',
+      withDone((done) => {
+        const { responder, goodbye } = harness(records, bridgeable)
 
-      responder._sendGoodbye(done)
+        responder._sendGoodbye(done)
 
-      goodbye.emit('stopped')
-    })
+        goodbye.emit('stopped')
+      })
+    )
   })
 
   describe('#_rename()', () => {
@@ -715,7 +738,7 @@ describe('Responder', () => {
       // not called yet, waiting for timeout due to conflicts
       expect(createProbe).to.not.have.been.called
 
-      jest.advanceTimersByTime(6_000)
+      vi.advanceTimersByTime(6_000)
 
       // probe queue fired
       expect(createProbe).to.have.been.called
@@ -732,7 +755,7 @@ describe('Responder', () => {
       _.times(25, () => responder._conflicts.increment())
       responder.start()
 
-      jest.advanceTimersByTime(16_000)
+      vi.advanceTimersByTime(16_000)
       expect(responder._conflicts.count()).to.equal(0)
       responder.stop()
     })
@@ -785,33 +808,39 @@ describe('Responder', () => {
       responder.stop()
     })
 
-    it("shouldn't send goodbyes if probing not complete", function (done) {
-      const { responder, goodbye } = harness(records, bridgeable)
+    it(
+      "shouldn't send goodbyes if probing not complete",
+      withDone((done) => {
+        const { responder, goodbye } = harness(records, bridgeable)
 
-      responder.start()
+        responder.start()
 
-      responder.goodbye(() => {
-        expect(goodbye.start).to.not.have.been.called
-        done()
+        responder.goodbye(() => {
+          expect(goodbye.start).to.not.have.been.called
+          done()
+        })
+        responder.stop()
       })
-      responder.stop()
-    })
+    )
 
-    it('should send goodbyes if probing complete', function (done) {
-      const { responder, probe, goodbye } = harness(records, bridgeable)
+    it(
+      'should send goodbyes if probing complete',
+      withDone((done) => {
+        const { responder, probe, goodbye } = harness(records, bridgeable)
 
-      // put into responding state
-      responder.start()
-      probe.emit('complete')
+        // put into responding state
+        responder.start()
+        probe.emit('complete')
 
-      responder.goodbye(() => {
-        expect(responder.state).to.equal('stopped')
-        done()
+        responder.goodbye(() => {
+          expect(responder.state).to.equal('stopped')
+          done()
+        })
+
+        goodbye.emit('stopped')
+        responder.stop()
       })
-
-      goodbye.emit('stopped')
-      responder.stop()
-    })
+    )
 
     it('should announce record updates when in responding state', () => {
       const { responder, probe, response } = harness(records, bridgeable)

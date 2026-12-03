@@ -1,3 +1,4 @@
+import { describe, it } from 'vitest'
 import * as chai from 'chai'
 import { expect } from 'chai'
 import sinonChai from 'sinon-chai'

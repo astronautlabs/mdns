@@ -8,8 +8,8 @@ src/**/*.test.ts
 src/**/test-mocks.ts
 dist/**/*.test.js
 dist/**/test-mocks.js
-jest.config.ts
-jest.setup.ts
+vitest.config.ts
+vitest.setup.ts
 eslint.config.ts
 prettier.config.mts
 .prettierignore

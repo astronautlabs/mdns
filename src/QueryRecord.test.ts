@@ -1,3 +1,4 @@
+import { describe, it } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
 

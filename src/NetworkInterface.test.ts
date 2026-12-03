@@ -1,3 +1,5 @@
+import { describe, it, beforeEach, afterEach, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import * as chai from 'chai'
 import * as dgram from 'dgram'
 import { expect } from 'chai'
@@ -15,9 +17,8 @@ import { NetworkInterface } from './NetworkInterface'
 import * as Fake from './test-mocks'
 import { Platform } from './Platform'
 import { Socket } from 'dgram'
-import { jest } from '@jest/globals'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('NetworkInterface', function () {
   // interface addresses, same form as os.networkInterfaces() output
@@ -102,45 +103,54 @@ describe('NetworkInterface', function () {
       sinon.stub(networkInterface as any, '_bindSocket').returns(returnValue)
     }
 
-    it('should resolve when every socket is bound', function (done) {
-      const networkInterface = new NetworkInterface()
-      stubBind(networkInterface, Promise.resolve())
+    it(
+      'should resolve when every socket is bound',
+      withDone((done) => {
+        const networkInterface = new NetworkInterface()
+        stubBind(networkInterface, Promise.resolve())
 
-      networkInterface.bind().then(() => {
-        expect((networkInterface as any)._isBound).to.be.true
-        expect((networkInterface as any)._usingMe).to.equal(1)
-        done()
-      })
-    })
-
-    it('should reject if binding fails', function (done) {
-      const networkInterface = new NetworkInterface()
-      stubBind(networkInterface, Promise.reject())
-
-      networkInterface.bind().catch(() => {
-        expect((networkInterface as any)._isBound).to.be.false
-        expect((networkInterface as any)._usingMe).to.equal(0)
-        done()
-      })
-    })
-
-    it('should resolve immediately if already bound', function (done) {
-      const networkInterface = new NetworkInterface()
-      stubBind(networkInterface, Promise.resolve())
-
-      // bind twice, 2nd bind should be immediate with no re-bind
-      networkInterface
-        .bind()
-        .then(() => {
-          expect((networkInterface as any)._bindSocket).to.have.callCount(1)
-          networkInterface.bind()
-        })
-        .then(() => {
-          expect((networkInterface as any)._bindSocket).to.have.callCount(1)
-          expect((networkInterface as any)._usingMe).to.equal(2)
+        networkInterface.bind().then(() => {
+          expect((networkInterface as any)._isBound).to.be.true
+          expect((networkInterface as any)._usingMe).to.equal(1)
           done()
         })
-    })
+      })
+    )
+
+    it(
+      'should reject if binding fails',
+      withDone((done) => {
+        const networkInterface = new NetworkInterface()
+        stubBind(networkInterface, Promise.reject())
+
+        networkInterface.bind().catch(() => {
+          expect((networkInterface as any)._isBound).to.be.false
+          expect((networkInterface as any)._usingMe).to.equal(0)
+          done()
+        })
+      })
+    )
+
+    it(
+      'should resolve immediately if already bound',
+      withDone((done) => {
+        const networkInterface = new NetworkInterface()
+        stubBind(networkInterface, Promise.resolve())
+
+        // bind twice, 2nd bind should be immediate with no re-bind
+        networkInterface
+          .bind()
+          .then(() => {
+            expect((networkInterface as any)._bindSocket).to.have.callCount(1)
+            networkInterface.bind()
+          })
+          .then(() => {
+            expect((networkInterface as any)._bindSocket).to.have.callCount(1)
+            expect((networkInterface as any)._usingMe).to.equal(2)
+            done()
+          })
+      })
+    )
 
     it('should prevent concurrent binds, only binding once', async () => {
       const networkInterface = new NetworkInterface()
@@ -153,19 +163,22 @@ describe('NetworkInterface', function () {
       expect((networkInterface as any)._isBound).to.be.true
     })
 
-    it('should fail on both concurrents if binding fails', function (done) {
-      const networkInterface = new NetworkInterface()
-      stubBind(networkInterface, Promise.reject())
+    it(
+      'should fail on both concurrents if binding fails',
+      withDone((done) => {
+        const networkInterface = new NetworkInterface()
+        stubBind(networkInterface, Promise.reject())
 
-      const onFail = _.after(2, () => {
-        expect((networkInterface as any)._usingMe).to.equal(0)
-        expect((networkInterface as any)._isBound).to.be.false
-        done()
+        const onFail = _.after(2, () => {
+          expect((networkInterface as any)._usingMe).to.equal(0)
+          expect((networkInterface as any)._isBound).to.be.false
+          done()
+        })
+
+        networkInterface.bind().catch(onFail)
+        networkInterface.bind().catch(onFail)
       })
-
-      networkInterface.bind().catch(onFail)
-      networkInterface.bind().catch(onFail)
-    })
+    )
   })
 
   describe('#_bindSocket()', function () {
@@ -187,7 +200,7 @@ describe('NetworkInterface', function () {
 
     function bindSocket(networkInterface: NetworkInterface): Promise<void> {
       const promise = (networkInterface as any)._bindSocket()
-      jest.advanceTimersByTime(11)
+      vi.advanceTimersByTime(11)
       return promise
     }
 
@@ -235,29 +248,38 @@ describe('NetworkInterface', function () {
       throw new Error(`bindSocket() should have rejected`)
     })
 
-    it('should _onError when socket closes unexpectedly', (done) => {
-      const { networkInterface, socket } = harness()
+    it(
+      'should _onError when socket closes unexpectedly',
+      withDone((done) => {
+        const { networkInterface, socket } = harness()
 
-      sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
+        sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
 
-      emitSocketListening(socket)
-      bindSocket(networkInterface).then(() => socket.emit('close'))
-    })
+        emitSocketListening(socket)
+        bindSocket(networkInterface).then(() => socket.emit('close'))
+      })
+    )
 
-    it('should _onError on socket errors', function (done) {
-      const { networkInterface, socket } = harness()
-      sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
-      emitSocketListening(socket)
-      bindSocket(networkInterface).then(() => socket.emit('error'))
-    })
+    it(
+      'should _onError on socket errors',
+      withDone((done) => {
+        const { networkInterface, socket } = harness()
+        sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
+        emitSocketListening(socket)
+        bindSocket(networkInterface).then(() => socket.emit('error'))
+      })
+    )
 
-    it('should _onMessage when socket receives a message', function (done) {
-      const { networkInterface, socket } = harness()
-      sinon.stub(networkInterface, '_onMessage').callsFake(() => done())
+    it(
+      'should _onMessage when socket receives a message',
+      withDone((done) => {
+        const { networkInterface, socket } = harness()
+        sinon.stub(networkInterface, '_onMessage').callsFake(() => done())
 
-      bindSocket(networkInterface)
-      socket.emit('message', 'fake msg', { fake: 'rinfo' })
-    })
+        bindSocket(networkInterface)
+        socket.emit('message', 'fake msg', { fake: 'rinfo' })
+      })
+    )
   })
 
   describe('#_addToCache()', function () {
@@ -310,48 +332,57 @@ describe('NetworkInterface', function () {
 
     afterEach(() => sinon.resetBehavior())
 
-    it('should emit answer event on answer messages', (done) => {
-      const { networkInterface, packet } = harness(
-        new Packet().setAnswers([new TXTRecord({ name: 'TXT' })]).setResponseBit()
-      )
+    it(
+      'should emit answer event on answer messages',
+      withDone((done) => {
+        const { networkInterface, packet } = harness(
+          new Packet().setAnswers([new TXTRecord({ name: 'TXT' })]).setResponseBit()
+        )
 
-      networkInterface.on('answer', (arg) => {
-        expect(arg).to.equal(packet)
-        done()
+        networkInterface.on('answer', (arg) => {
+          expect(arg).to.equal(packet)
+          done()
+        })
+
+        networkInterface._onMessage(msg, rinfo)
       })
+    )
 
-      networkInterface._onMessage(msg, rinfo)
-    })
+    it(
+      'should emit probe event on probe messages',
+      withDone((done) => {
+        const { networkInterface, packet } = harness(
+          new Packet()
+            .setQuestions([new QueryRecord({ name: 'TXT' })])
+            .setAuthorities([new TXTRecord({ name: 'TXT' })])
+        )
 
-    it('should emit probe event on probe messages', (done) => {
-      const { networkInterface, packet } = harness(
-        new Packet()
-          .setQuestions([new QueryRecord({ name: 'TXT' })])
-          .setAuthorities([new TXTRecord({ name: 'TXT' })])
-      )
+        PacketConstructor.returns(packet)
 
-      PacketConstructor.returns(packet)
+        networkInterface.on('probe', (arg) => {
+          expect(arg).to.equal(packet)
+          done()
+        })
 
-      networkInterface.on('probe', (arg) => {
-        expect(arg).to.equal(packet)
-        done()
+        networkInterface._onMessage(msg, rinfo)
       })
+    )
 
-      networkInterface._onMessage(msg, rinfo)
-    })
+    it(
+      'should emit query event on query messages',
+      withDone((done) => {
+        const { networkInterface, packet } = harness(
+          new Packet().setQuestions([new QueryRecord({ name: 'TXT' })])
+        )
 
-    it('should emit query event on query messages', function (done) {
-      const { networkInterface, packet } = harness(
-        new Packet().setQuestions([new QueryRecord({ name: 'TXT' })])
-      )
+        networkInterface.on('query', (arg) => {
+          expect(arg).to.equal(packet)
+          done()
+        })
 
-      networkInterface.on('query', (arg) => {
-        expect(arg).to.equal(packet)
-        done()
+        networkInterface._onMessage(msg, rinfo)
       })
-
-      networkInterface._onMessage(msg, rinfo)
-    })
+    )
 
     it('should skip over packets that are invalid', function () {
       const invalidPacket = new Packet().setQuestions([new QueryRecord({ name: 'TXT' })])
@@ -377,7 +408,7 @@ describe('NetworkInterface', function () {
       expect(networkInterface.hasRecentlySent(SRV)).to.be.true
       expect(networkInterface.hasRecentlySent(SRV, 5)).to.be.true
 
-      jest.advanceTimersByTime(10_000)
+      vi.advanceTimersByTime(10_000)
       expect(networkInterface.hasRecentlySent(SRV, 5)).to.be.false
     })
   })
@@ -502,17 +533,20 @@ describe('NetworkInterface', function () {
       expect(networkInterface.send).to.have.callCount(3) // first call + 2 more for each half
     })
 
-    it('should _onError for anything else', function (done) {
-      const { networkInterface, socket } = harness()
+    it(
+      'should _onError for anything else',
+      withDone((done) => {
+        const { networkInterface, socket } = harness()
 
-      socket.send.yields(new Error())
+        socket.send.yields(new Error())
 
-      const packet = new Packet()
-      packet.setQuestions([question])
+        const packet = new Packet()
+        packet.setQuestions([question])
 
-      networkInterface.on('error', () => done())
-      networkInterface.send(packet)
-    })
+        networkInterface.on('error', () => done())
+        networkInterface.send(packet)
+      })
+    )
   })
 
   describe('#_onError()', function () {

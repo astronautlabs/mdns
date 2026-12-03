@@ -1,3 +1,5 @@
+import { describe, it, beforeEach } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
@@ -53,101 +55,131 @@ describe('MulticastDNS', function () {
       })
     })
 
-    it('should resolve answer and any related records', function (done) {
-      MulticastDNS.query('record.name.', 'A').then((result) => {
-        expect(result.answer).to.equal(A)
-        expect(result.related).to.have.members([AAAA])
-        expect(intf.stop).to.have.been.called
-        done()
+    it(
+      'should resolve answer and any related records',
+      withDone((done) => {
+        MulticastDNS.query('record.name.', 'A').then((result) => {
+          expect(result.answer).to.equal(A)
+          expect(result.related).to.have.members([AAAA])
+          expect(intf.stop).to.have.been.called
+          done()
+        })
+
+        // need to let the interface stub's bind method resolve first
+        setTimeout(() => query.emit('answer', A, [AAAA]), 10)
       })
+    )
 
-      // need to let the interface stub's bind method resolve first
-      setTimeout(() => query.emit('answer', A, [AAAA]), 10)
-    })
+    it(
+      'should reject with an error on timeout',
+      withDone((done) => {
+        MulticastDNS.query('record.name', 'A').catch(() => done())
 
-    it('should reject with an error on timeout', function (done) {
-      MulticastDNS.query('record.name', 'A').catch(() => done())
-
-      setTimeout(() => query.emit('timeout'), 10)
-    })
+        setTimeout(() => query.emit('timeout'), 10)
+      })
+    )
   })
 
   describe('.resolve4', function () {
-    it('should resolve with an address', function (done) {
-      MulticastDNS.A('record.name.').then((result) => {
-        expect(result).to.equal(A.address)
-        done()
+    it(
+      'should resolve with an address',
+      withDone((done) => {
+        MulticastDNS.A('record.name.').then((result) => {
+          expect(result).to.equal(A.address)
+          done()
+        })
+
+        // need to let the stubs bind resolve first
+        setTimeout(() => query.emit('answer', A, [AAAA]), 10)
       })
+    )
 
-      // need to let the stubs bind resolve first
-      setTimeout(() => query.emit('answer', A, [AAAA]), 10)
-    })
+    it(
+      'should reject with an error on timeout',
+      withDone((done) => {
+        MulticastDNS.A('record.name.').catch(() => done())
 
-    it('should reject with an error on timeout', function (done) {
-      MulticastDNS.A('record.name.').catch(() => done())
-
-      setTimeout(() => query.emit('timeout'), 10)
-    })
+        setTimeout(() => query.emit('timeout'), 10)
+      })
+    )
   })
 
   describe('.resolve6', function () {
-    it('should resolve with an address', function (done) {
-      MulticastDNS.AAAA('record.name.').then((result) => {
-        expect(result).to.equal(AAAA.address)
-        done()
+    it(
+      'should resolve with an address',
+      withDone((done) => {
+        MulticastDNS.AAAA('record.name.').then((result) => {
+          expect(result).to.equal(AAAA.address)
+          done()
+        })
+
+        setTimeout(() => query.emit('answer', AAAA, [A]), 10)
       })
+    )
 
-      setTimeout(() => query.emit('answer', AAAA, [A]), 10)
-    })
+    it(
+      'should reject with an error on timeout',
+      withDone((done) => {
+        MulticastDNS.AAAA('record.name.').catch(() => done())
 
-    it('should reject with an error on timeout', function (done) {
-      MulticastDNS.AAAA('record.name.').catch(() => done())
-
-      setTimeout(() => query.emit('timeout'), 10)
-    })
+        setTimeout(() => query.emit('timeout'), 10)
+      })
+    )
   })
 
   describe('.resolveSRV', function () {
-    it('should resolve with SRV info', function (done) {
-      MulticastDNS.SRV('record.name.').then((result) => {
-        expect(result).to.eql({
-          target: SRV.target,
-          port: SRV.port
+    it(
+      'should resolve with SRV info',
+      withDone((done) => {
+        MulticastDNS.SRV('record.name.').then((result) => {
+          expect(result).to.eql({
+            target: SRV.target,
+            port: SRV.port
+          })
+
+          done()
         })
 
-        done()
+        setTimeout(() => query.emit('answer', SRV, [TXT]), 10)
       })
+    )
 
-      setTimeout(() => query.emit('answer', SRV, [TXT]), 10)
-    })
+    it(
+      'should reject with an error on timeout',
+      withDone((done) => {
+        MulticastDNS.SRV('record.name.').catch(() => done())
 
-    it('should reject with an error on timeout', function (done) {
-      MulticastDNS.SRV('record.name.').catch(() => done())
-
-      setTimeout(() => query.emit('timeout'), 10)
-    })
+        setTimeout(() => query.emit('timeout'), 10)
+      })
+    )
   })
 
   describe('.resolveTXT', function () {
-    it('should resolve with TXT info', function (done) {
-      MulticastDNS.TXT('record.name.').then((result) => {
-        expect(result).to.eql({
-          txt: TXT.txt,
-          txtRaw: TXT.txtRaw
+    it(
+      'should resolve with TXT info',
+      withDone((done) => {
+        MulticastDNS.TXT('record.name.').then((result) => {
+          expect(result).to.eql({
+            txt: TXT.txt,
+            txtRaw: TXT.txtRaw
+          })
+
+          done()
         })
 
-        done()
+        // need to let the stubs bind resolve first
+        setTimeout(() => query.emit('answer', TXT, [SRV]), 10)
       })
+    )
 
-      // need to let the stubs bind resolve first
-      setTimeout(() => query.emit('answer', TXT, [SRV]), 10)
-    })
+    it(
+      'should reject with an error on timeout',
+      withDone((done) => {
+        MulticastDNS.TXT('record.name.').catch(() => done())
 
-    it('should reject with an error on timeout', function (done) {
-      MulticastDNS.TXT('record.name.').catch(() => done())
-
-      setTimeout(() => query.emit('timeout'), 10)
-    })
+        setTimeout(() => query.emit('timeout'), 10)
+      })
+    )
   })
 
   describe('.resolveService', function () {
@@ -166,22 +198,28 @@ describe('MulticastDNS', function () {
       })
     })
 
-    it('should reject with an error on timeouts', function (done) {
-      const expected = { fake: 'service' }
-      resolver.service.returns(expected)
+    it(
+      'should reject with an error on timeouts',
+      withDone((done) => {
+        const expected = { fake: 'service' }
+        resolver.service.returns(expected)
 
-      MulticastDNS.resolveService('service.name.').then((result) => {
-        expect(result).to.equal(expected)
-        expect(resolver.stop).to.have.been.called
-        expect(intf.stop).to.have.been.called
-        done()
+        MulticastDNS.resolveService('service.name.').then((result) => {
+          expect(result).to.equal(expected)
+          expect(resolver.stop).to.have.been.called
+          expect(intf.stop).to.have.been.called
+          done()
+        })
+
+        setTimeout(() => resolver.emit('resolved'), 10)
       })
+    )
 
-      setTimeout(() => resolver.emit('resolved'), 10)
-    })
-
-    it('should reject with an error on timeouts', function (done) {
-      MulticastDNS.resolveService('service.name', { timeout: 10 }).catch(() => done())
-    })
+    it(
+      'should reject with an error on timeouts',
+      withDone((done) => {
+        MulticastDNS.resolveService('service.name', { timeout: 10 }).catch(() => done())
+      })
+    )
   })
 })

@@ -1,3 +1,5 @@
+import { describe, it, afterEach, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
@@ -6,9 +8,8 @@ import { AAAARecord, ARecord, NSECRecord, SRVRecord, TXTRecord } from './Resourc
 import { Probe } from './Probe'
 
 import * as Fake from './test-mocks'
-import { jest } from '@jest/globals'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('Probe', function () {
   const intf = Fake.NetworkInterface()
@@ -40,7 +41,7 @@ describe('Probe', function () {
       sinon.stub(probe, '_send')
 
       probe.start()
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
 
       expect(probe._send).to.have.been.called
     })
@@ -51,7 +52,7 @@ describe('Probe', function () {
 
       probe.stop()
       probe.start()
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
 
       expect(probe._send).to.not.have.been.called
     })
@@ -64,11 +65,11 @@ describe('Probe', function () {
 
       probe._send() // instead of probe.start() to skip initial 0-250ms delay
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(2)
       expect(probe._complete).to.not.have.been.called
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(3)
       expect(probe._complete).to.not.have.been.called
 
@@ -79,15 +80,15 @@ describe('Probe', function () {
       expect(intf.send).to.have.callCount(4)
       expect(probe._complete).to.not.have.been.called
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(5)
       expect(probe._complete).to.not.have.been.called
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(6)
       expect(probe._complete).to.not.have.been.called
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.not.have.callCount(7)
       expect(probe._complete).to.have.been.called
     })
@@ -121,15 +122,15 @@ describe('Probe', function () {
 
       probe._send()
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(2)
       expect(probe._complete).to.not.have.been.called
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(3)
       expect(probe._complete).to.not.have.been.called
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.not.have.callCount(4)
       expect(probe._complete).to.have.been.called
     })
@@ -141,18 +142,21 @@ describe('Probe', function () {
     const C = new TXTRecord({ name: 'C' })
     const conflict = new TXTRecord({ name: 'C', txt: { different: true } })
 
-    it('should emit conflict if conflicting records are found', function (done) {
-      const probe = new Probe(intf, offswitch)
-      probe.add(C)
-      probe.bridgeable([C])
+    it(
+      'should emit conflict if conflicting records are found',
+      withDone((done) => {
+        const probe = new Probe(intf, offswitch)
+        probe.add(C)
+        probe.bridgeable([C])
 
-      const incomingPacket = new Packet()
-      incomingPacket.setAnswers([conflict])
+        const incomingPacket = new Packet()
+        incomingPacket.setAnswers([conflict])
 
-      probe.on('conflict', done)
+        probe.on('conflict', done)
 
-      probe._onAnswer(incomingPacket)
-    })
+        probe._onAnswer(incomingPacket)
+      })
+    )
 
     it('should ignore "conflicts" if packet was bridged', function () {
       const probe = new Probe(intf, offswitch)
@@ -182,21 +186,24 @@ describe('Probe', function () {
       expect(probe.emit).to.not.have.been.called
     })
 
-    it('should complete early if incoming records match ALL probes', function (done) {
-      const probe = new Probe(intf, offswitch)
-      probe.add([A, B])
-      probe.bridgeable([A, B])
+    it(
+      'should complete early if incoming records match ALL probes',
+      withDone((done) => {
+        const probe = new Probe(intf, offswitch)
+        probe.add([A, B])
+        probe.bridgeable([A, B])
 
-      const incomingPacket = new Packet()
-      incomingPacket.setAnswers([A, B, C])
+        const incomingPacket = new Packet()
+        incomingPacket.setAnswers([A, B, C])
 
-      probe.on('complete', (isEarly) => {
-        expect(isEarly).to.be.true
-        done()
+        probe.on('complete', (isEarly) => {
+          expect(isEarly).to.be.true
+          done()
+        })
+
+        probe._onAnswer(incomingPacket)
       })
-
-      probe._onAnswer(incomingPacket)
-    })
+    )
 
     it('should NOT complete early if incoming does not match ALL probes', function () {
       const probe = new Probe(intf, offswitch)
@@ -291,7 +298,7 @@ describe('Probe', function () {
       sinon.stub(probe, '_recordsHaveConflict').returns(true)
       probe._onProbe(incomingPacket)
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(probe._restart).to.have.been.called
     })
 
@@ -368,10 +375,10 @@ describe('Probe', function () {
 
       probe._send() // instead of probe.start() to skip initial 0-250ms delay
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(2)
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(3)
 
       intf.emit('answer', incomingPacket)
@@ -391,22 +398,22 @@ describe('Probe', function () {
 
       probe._send() // instead of probe.start() to skip initial 0-250ms delay
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(2)
 
       intf.emit('probe', incomingPacket)
 
       // waits 1s before
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(intf.send).to.have.callCount(3)
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(4)
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.have.callCount(5)
 
-      jest.advanceTimersByTime(250)
+      vi.advanceTimersByTime(250)
       expect(intf.send).to.not.have.callCount(6)
       expect(probe.emit).to.have.been.calledWith('complete')
     })

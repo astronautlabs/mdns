@@ -1,12 +1,12 @@
+import { describe, it, vi } from 'vitest'
 import { expect } from 'chai'
-import { jest } from '@jest/globals'
 
 import sinon from 'sinon'
 import _ from 'lodash'
 
 import { TimerContainer } from './TimerContainer'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('TimerContainer', () => {
   describe('.set', () => {
@@ -16,7 +16,7 @@ describe('TimerContainer', () => {
 
       timers.set(() => context.fn(), 1000)
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(context.fn).to.have.been.called
     })
 
@@ -27,10 +27,10 @@ describe('TimerContainer', () => {
       timers.set('name', () => context.fn(), 1000)
       timers.set('name', () => context.fn(), 5000)
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(context.fn).to.not.have.been.called
 
-      jest.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(5000)
       expect(context.fn).to.have.been.called
     })
   })
@@ -42,7 +42,7 @@ describe('TimerContainer', () => {
 
       timers.setLazy('name', () => context.fn(), 1000)
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(context.fn).to.have.been.called
     })
 
@@ -52,7 +52,7 @@ describe('TimerContainer', () => {
 
       timers.setLazy(() => context.fn(), 1000)
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(context.fn).to.have.been.called
     })
 
@@ -63,11 +63,11 @@ describe('TimerContainer', () => {
       timers.setLazy('name', () => context.fn(), 1000)
       timers.setLazy('name', () => context.fn(), 5000)
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(context.fn).to.not.have.been.called
       expect(timers.has('name')).to.be.true
 
-      jest.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(5000)
       expect(context.fn).to.have.been.called
       expect(timers.has('name')).to.be.false
     })
@@ -82,8 +82,8 @@ describe('TimerContainer', () => {
 
       timers.setLazy(() => context.fn(), 1000)
 
-      jest.setSystemTime(Date.now() + 30 * 1000)
-      jest.advanceTimersByTime(30 * 1000)
+      vi.setSystemTime(Date.now() + 30 * 1000)
+      vi.advanceTimersByTime(30 * 1000)
 
       expect(context.fn).to.not.have.been.called
     })
@@ -100,7 +100,7 @@ describe('TimerContainer', () => {
       timers.setLazy(() => context.fn(), 1000)
       timers.clear()
 
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
       expect(context.fn).to.not.have.been.called
     })
   })

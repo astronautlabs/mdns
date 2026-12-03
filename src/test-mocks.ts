@@ -269,3 +269,34 @@ export { UnicastResponseStub as UnicastResponse }
 export { GoodbyeStub as Goodbye }
 export { ServiceResolverStub as ServiceResolver }
 export { ResponderStub as Responder }
+
+// Callback-style tests: vitest has no `done`, so wrap them in a promise. As
+// with a `done` callback, any argument fails the test, and so does an
+// exception thrown by the test body after `done()`. A second `done()` throws,
+// which fails the test (or the run, when it comes from a timer).
+export function withDone(fn: (done: (err?: unknown) => void) => void): () => Promise<void> {
+  return () =>
+    new Promise<void>((resolve, reject) => {
+      let calls = 0
+      let returned = false
+      let failure: Error | undefined
+
+      const settle = () => (failure ? reject(failure) : resolve())
+
+      const done = (err?: unknown) => {
+        if (++calls > 1) throw new Error('done() called more than once')
+        if (err) failure = err instanceof Error ? err : new Error(String(err))
+        if (returned) settle()
+      }
+
+      try {
+        fn(done)
+      } catch (err) {
+        reject(err)
+        return
+      }
+
+      returned = true
+      if (calls) settle()
+    })
+}

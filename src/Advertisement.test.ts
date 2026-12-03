@@ -1,3 +1,5 @@
+import { describe, it, beforeEach, afterEach } from 'vitest'
+import { withDone } from './test-mocks'
 import * as os from 'os'
 import { expect } from 'chai'
 import sinon from 'sinon'
@@ -155,101 +157,122 @@ describe('Advertisement', () => {
   })
 
   describe('#start()', () => {
-    it('should bind interfaces & start advertising', function (done) {
-      const { ad, networkInterface } = harness('_http._tcp', 1234)
+    it(
+      'should bind interfaces & start advertising',
+      withDone((done) => {
+        const { ad, networkInterface } = harness('_http._tcp', 1234)
 
-      sinon.stub(ad as any, '_getDefaultID').returns(Promise.resolve())
-      sinon.stub(ad as any, '_advertiseHostname').returns(Promise.resolve())
+        sinon.stub(ad as any, '_getDefaultID').returns(Promise.resolve())
+        sinon.stub(ad as any, '_advertiseHostname').returns(Promise.resolve())
 
-      sinon.stub(ad as any, '_advertiseService').callsFake(() => {
-        expect(networkInterface.bind).to.have.been.called
-        done()
+        sinon.stub(ad as any, '_advertiseService').callsFake(() => {
+          expect(networkInterface.bind).to.have.been.called
+          done()
+        })
+
+        ad.start()
       })
+    )
 
-      ad.start()
-    })
+    it(
+      'should return early if already started',
+      withDone((done) => {
+        const { ad } = harness('_http._tcp', 1234)
 
-    it('should return early if already started', function (done) {
-      const { ad } = harness('_http._tcp', 1234)
+        sinon.stub(ad as any, '_getDefaultID')
+        sinon.stub(ad as any, '_advertiseHostname')
+        sinon.stub(ad as any, '_advertiseService')
 
-      sinon.stub(ad as any, '_getDefaultID')
-      sinon.stub(ad as any, '_advertiseHostname')
-      sinon.stub(ad as any, '_advertiseService')
+        ad.start()
+        ad.start() // <-- does nothing
 
-      ad.start()
-      ad.start() // <-- does nothing
+        // wait for promises
+        setTimeout(() => {
+          expect((ad as any)._getDefaultID).to.have.been.calledOnce
+          done()
+        }, 10)
+      })
+    )
 
-      // wait for promises
-      setTimeout(() => {
-        expect((ad as any)._getDefaultID).to.have.been.calledOnce
-        done()
-      }, 10)
-    })
+    it(
+      'should run _onError if something breaks in the chain',
+      withDone((done) => {
+        const { ad } = harness('_http._tcp', 1234)
 
-    it('should run _onError if something breaks in the chain', function (done) {
-      const { ad } = harness('_http._tcp', 1234)
+        sinon.stub(ad as any, '_getDefaultID').returns(Promise.reject())
 
-      sinon.stub(ad as any, '_getDefaultID').returns(Promise.reject())
-
-      ad.on('error', () => done())
-      ad.start()
-    })
+        ad.on('error', () => done())
+        ad.start()
+      })
+    )
   })
 
   describe('#stop()', () => {
-    it('should remove interface listeners and deregister', function (done) {
-      const { ad, networkInterface } = harness('_http._tcp', 1234)
+    it(
+      'should remove interface listeners and deregister',
+      withDone((done) => {
+        const { ad, networkInterface } = harness('_http._tcp', 1234)
 
-      ad.on('stopped', () => {
-        //expect(networkInterface.removeListenersCreatedBy).to.have.been.calledWith(ad);
-        expect(networkInterface.stopUsing).to.have.been.called
-        done()
+        ad.on('stopped', () => {
+          //expect(networkInterface.removeListenersCreatedBy).to.have.been.calledWith(ad);
+          expect(networkInterface.stopUsing).to.have.been.called
+          done()
+        })
+
+        ad.stop()
       })
+    )
 
-      ad.stop()
-    })
+    it(
+      'should allow both responders to goodbye on clean stops',
+      withDone((done) => {
+        const { ad, responder } = harness('_http._tcp', 1234)
 
-    it('should allow both responders to goodbye on clean stops', function (done) {
-      const { ad, responder } = harness('_http._tcp', 1234)
+        ;(ad as any)._hostnameResponder = responder
+        ;(ad as any)._serviceResponder = responder
 
-      ;(ad as any)._hostnameResponder = responder
-      ;(ad as any)._serviceResponder = responder
+        ad.on('stopped', () => {
+          expect(responder.goodbye).to.have.been.calledTwice
+          done()
+        })
 
-      ad.on('stopped', () => {
-        expect(responder.goodbye).to.have.been.calledTwice
-        done()
+        ad.stop()
       })
+    )
 
-      ad.stop()
-    })
+    it(
+      'should allow one responder to goodbye (if ad only has 1)',
+      withDone((done) => {
+        const { ad, responder } = harness('_http._tcp', 1234)
 
-    it('should allow one responder to goodbye (if ad only has 1)', function (done) {
-      const { ad, responder } = harness('_http._tcp', 1234)
+        ;(ad as any)._hostnameResponder = responder
+        ;(ad as any)._serviceResponder = null
 
-      ;(ad as any)._hostnameResponder = responder
-      ;(ad as any)._serviceResponder = null
+        ad.on('stopped', () => {
+          expect(responder.goodbye).to.have.been.called
+          done()
+        })
 
-      ad.on('stopped', () => {
-        expect(responder.goodbye).to.have.been.called
-        done()
+        ad.stop()
       })
+    )
 
-      ad.stop()
-    })
+    it(
+      'should stop immediately with stop(true)',
+      withDone((done) => {
+        const { ad, responder } = harness('_http._tcp', 1234)
 
-    it('should stop immediately with stop(true)', function (done) {
-      const { ad, responder } = harness('_http._tcp', 1234)
+        ;(ad as any)._hostnameResponder = responder
+        ;(ad as any)._serviceResponder = responder
 
-      ;(ad as any)._hostnameResponder = responder
-      ;(ad as any)._serviceResponder = responder
+        ad.on('stopped', () => {
+          expect(responder.stop).to.have.been.calledTwice
+          done()
+        })
 
-      ad.on('stopped', () => {
-        expect(responder.stop).to.have.been.calledTwice
-        done()
+        ad.stop(true)
       })
-
-      ad.stop(true)
-    })
+    )
   })
 
   describe('#updateTXT()', () => {
@@ -262,110 +285,125 @@ describe('Advertisement', () => {
       expect(() => ad.updateTXT({ a: 'valid TXT object' })).to.not.throw(Error)
     })
 
-    it("should update record's txt and txtRaw ", function (done) {
-      const { ad } = harness('_http._tcp', 1234)
+    it(
+      "should update record's txt and txtRaw ",
+      withDone((done) => {
+        const { ad } = harness('_http._tcp', 1234)
 
-      const TXT = new TXTRecord({ name: 'TXT', txt: {} })
+        const TXT = new TXTRecord({ name: 'TXT', txt: {} })
 
-      ;(ad as any)._serviceResponder = Fake.Responder()
-      ;(ad as any)._serviceResponder.updateEach.yields(TXT)
+        ;(ad as any)._serviceResponder = Fake.Responder()
+        ;(ad as any)._serviceResponder.updateEach.yields(TXT)
 
-      ad.updateTXT({ a: 'valid TXT object' })
+        ad.updateTXT({ a: 'valid TXT object' })
 
-      setImmediate(() => {
-        expect(TXT.txtRaw).to.not.be.empty
-        expect(TXT.txt).to.not.be.empty
-        done()
+        setImmediate(() => {
+          expect(TXT.txtRaw).to.not.be.empty
+          expect(TXT.txt).to.not.be.empty
+          done()
+        })
       })
-    })
+    )
   })
 
   describe('#_restart()', () => {
-    it('should stop/recreate responders when waking from sleep', function (done) {
-      const { ad, responder } = harness('_http._tcp', 1234)
+    it(
+      'should stop/recreate responders when waking from sleep',
+      withDone((done) => {
+        const { ad, responder } = harness('_http._tcp', 1234)
 
-      // one call of _advertiseService for start, another for the restart
-      let count = 0
-      const complete = () => {
-        ++count === 2 && done()
-      }
+        // one call of _advertiseService for start, another for the restart
+        let count = 0
+        const complete = () => {
+          ++count === 2 && done()
+        }
 
-      ;(ad as any)._serviceResponder = responder
-      ;(ad as any)._hostnameResponder = responder
+        ;(ad as any)._serviceResponder = responder
+        ;(ad as any)._hostnameResponder = responder
 
-      sinon.stub(ad as any, '_getDefaultID').returns(Promise.resolve())
-      sinon.stub(ad as any, '_advertiseHostname').returns(Promise.resolve())
-      sinon.stub(ad as any, '_advertiseService').callsFake(() => complete())
+        sinon.stub(ad as any, '_getDefaultID').returns(Promise.resolve())
+        sinon.stub(ad as any, '_advertiseHostname').returns(Promise.resolve())
+        sinon.stub(ad as any, '_advertiseService').callsFake(() => complete())
 
-      ad.start()
-      sleep.emit('wake')
+        ad.start()
+        sleep.emit('wake')
 
-      expect(responder.stop).to.have.been.calledTwice
-    })
+        expect(responder.stop).to.have.been.calledTwice
+      })
+    )
   })
 
   describe('#_getDefaultID()', () => {
-    it('should set the default interface addresses based on answer', function (done) {
-      const { ad, networkInterface } = harness('_http._tcp', 1234)
+    it(
+      'should set the default interface addresses based on answer',
+      withDone((done) => {
+        const { ad, networkInterface } = harness('_http._tcp', 1234)
 
-      const packet = new Packet()
-      packet.origin.address = '169.254.100.175'
+        const packet = new Packet()
+        packet.origin.address = '169.254.100.175'
 
-      sinon.stub(packet, 'isLocal').returns(true)
-      sinon.stub(packet, 'equals').returns(true)
+        sinon.stub(packet, 'isLocal').returns(true)
+        sinon.stub(packet, 'equals').returns(true)
 
-      ;(ad as any)._getDefaultID().then(() => {
-        expect((ad as any)._defaultAddresses).to.equal(INTERFACES['Ethernet'])
-        done()
+        ;(ad as any)._getDefaultID().then(() => {
+          expect((ad as any)._defaultAddresses).to.equal(INTERFACES['Ethernet'])
+          done()
+        })
+
+        networkInterface.emit('query', packet)
       })
+    )
 
-      networkInterface.emit('query', packet)
-    })
+    it(
+      'should err out after 500ms with no answer',
+      withDone((done) => {
+        const { ad, networkInterface } = harness('_http._tcp', 1234)
 
-    it('should err out after 500ms with no answer', function (done) {
-      const { ad, networkInterface } = harness('_http._tcp', 1234)
+        const packet_1 = new Packet()
+        sinon.stub(packet_1, 'isLocal').returns(false)
+        sinon.stub(packet_1, 'equals').returns(false)
 
-      const packet_1 = new Packet()
-      sinon.stub(packet_1, 'isLocal').returns(false)
-      sinon.stub(packet_1, 'equals').returns(false)
+        const packet_2 = new Packet()
+        packet_2.origin.address = 'somehing.wrong'
 
-      const packet_2 = new Packet()
-      packet_2.origin.address = 'somehing.wrong'
+        sinon.stub(packet_2, 'isLocal').returns(true)
+        sinon.stub(packet_2, 'equals').returns(true)
 
-      sinon.stub(packet_2, 'isLocal').returns(true)
-      sinon.stub(packet_2, 'equals').returns(true)
+        ;(ad as any)._getDefaultID().catch(() => done())
 
-      ;(ad as any)._getDefaultID().catch(() => done())
-
-      networkInterface.emit('query', packet_1)
-      networkInterface.emit('query', packet_2)
-    })
+        networkInterface.emit('query', packet_1)
+        networkInterface.emit('query', packet_2)
+      })
+    )
   })
 
   describe('#_advertiseHostname()', () => {
-    it('should start a Responder w/ the right records & interfaces', function (done) {
-      const { ad, responder } = harness('_http._tcp', 1234)
+    it(
+      'should start a Responder w/ the right records & interfaces',
+      withDone((done) => {
+        const { ad, responder } = harness('_http._tcp', 1234)
 
-      const createResponder = sinon.mock().returns(responder)
-      ;(ad as any).createResponder = createResponder
+        const createResponder = sinon.mock().returns(responder)
+        ;(ad as any).createResponder = createResponder
 
-      ;(ad as any)._defaultAddresses = []
+        ;(ad as any)._defaultAddresses = []
 
-      const A = new ARecord({ name: 'A' })
-      const AAAA = new AAAARecord({ name: 'AAAA', address: 'FE80::' })
+        const A = new ARecord({ name: 'A' })
+        const AAAA = new AAAARecord({ name: 'AAAA', address: 'FE80::' })
 
-      const makeRecords = sinon.stub(ad as any, '_makeAddressRecords')
-      makeRecords.returns([AAAA])
-      makeRecords.withArgs((ad as any)._defaultAddresses).returns([A])
+        const makeRecords = sinon.stub(ad as any, '_makeAddressRecords')
+        makeRecords.returns([AAAA])
+        makeRecords.withArgs((ad as any)._defaultAddresses).returns([A])
 
-      ;(ad as any)._advertiseHostname().then(() => done())
+        ;(ad as any)._advertiseHostname().then(() => done())
 
-      const expected = [AAAA, AAAA, AAAA] // one per interfacae
+        const expected = [AAAA, AAAA, AAAA] // one per interfacae
 
-      expect(createResponder).to.have.been.calledWith([A], expected)
+        expect(createResponder).to.have.been.calledWith([A], expected)
 
-      responder.emit('probingComplete') // <-- gets created with ^
-    })
+        responder.emit('probingComplete') // <-- gets created with ^
+      })
+    )
 
     it('should handle rename events with _onHostRename', () => {
       const { ad, responder } = harness('_http._tcp', 1234)
@@ -421,21 +459,24 @@ describe('Advertisement', () => {
       expect(createResponder).to.have.been.calledWith([SRV])
     })
 
-    it('should listen to responder probingComplete event', function (done) {
-      const { ad, responder } = harness('_http._tcp', 1234)
+    it(
+      'should listen to responder probingComplete event',
+      withDone((done) => {
+        const { ad, responder } = harness('_http._tcp', 1234)
 
-      const createResponder = sinon.mock().returns(responder)
-      ;(ad as any).createResponder = createResponder
+        const createResponder = sinon.mock().returns(responder)
+        ;(ad as any).createResponder = createResponder
 
-      sinon.stub(ad as any, '_makeServiceRecords').returns([])
+        sinon.stub(ad as any, '_makeServiceRecords').returns([])
 
-      ad.on('active', done)
+        ad.on('active', done)
 
-      ;(ad as any)._advertiseService()
+        ;(ad as any)._advertiseService()
 
-      expect(createResponder).to.have.been.calledWith([])
-      responder.emit('probingComplete') // <-- gets created with ^
-    })
+        expect(createResponder).to.have.been.calledWith([])
+        responder.emit('probingComplete') // <-- gets created with ^
+      })
+    )
 
     it('should listen to responder rename event', () => {
       const { ad, responder } = harness('_http._tcp', 1234, { name: 'Instance' })

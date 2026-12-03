@@ -1,8 +1,20 @@
+import { describe, it, beforeEach, vi } from 'vitest'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
 import { ServiceType } from './ServiceType'
 import * as validate from './validate'
+
+// A module namespace cannot be spied on in place, so wrap its functions here.
+vi.mock('./validate', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./validate')>()
+  return {
+    ...actual,
+    serviceName: vi.fn(actual.serviceName),
+    protocol: vi.fn(actual.protocol),
+    label: vi.fn(actual.label)
+  }
+})
 
 describe('ServiceType', () => {
   sinon.spy(ServiceType.prototype as any, '_fromString')
@@ -170,12 +182,12 @@ describe('ServiceType', () => {
 
   describe('#_validate()', () => {
     const validateSpy = {
-      serviceName: sinon.spy(validate, 'serviceName'),
-      protocol: sinon.spy(validate, 'protocol'),
-      label: sinon.spy(validate, 'label')
+      serviceName: vi.mocked(validate.serviceName),
+      protocol: vi.mocked(validate.protocol),
+      label: vi.mocked(validate.label)
     }
 
-    beforeEach(() => sinon.resetHistory())
+    beforeEach(() => vi.clearAllMocks())
 
     it('should throw error if name is missing / is not a string', () => {
       const input_1 = { name: 4 }
@@ -215,9 +227,9 @@ describe('ServiceType', () => {
 
       ;(ServiceType.prototype as any)._validate.call(context)
 
-      expect(validateSpy.serviceName).to.have.been.called
-      expect(validateSpy.protocol).to.have.been.called
-      expect(validateSpy.label).to.have.callCount(context.subtypes.length)
+      expect(validateSpy.serviceName.mock.calls).to.not.be.empty
+      expect(validateSpy.protocol.mock.calls).to.not.be.empty
+      expect(validateSpy.label.mock.calls).to.have.lengthOf(context.subtypes.length)
     })
 
     it('should *not* run validation on service enumerator types', () => {
@@ -231,7 +243,7 @@ describe('ServiceType', () => {
 
       expect(context.subtypes).to.be.empty
       expect(context.isEnumerator).to.be.true
-      expect(validateSpy.serviceName).to.not.have.been.called
+      expect(validateSpy.serviceName.mock.calls).to.be.empty
     })
   })
 

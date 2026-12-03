@@ -1,3 +1,5 @@
+import { describe, it, beforeEach } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
@@ -86,12 +88,15 @@ describe('DisposableInterface', function () {
   })
 
   describe('#.bind()', function () {
-    it('should bind a socket for each address', function (done) {
-      const { networkInterface } = harness('Wi-Fi')
-      sinon.stub(networkInterface as any, '_bindSocketWithAddress').returns(Promise.resolve())
+    it(
+      'should bind a socket for each address',
+      withDone((done) => {
+        const { networkInterface } = harness('Wi-Fi')
+        sinon.stub(networkInterface as any, '_bindSocketWithAddress').returns(Promise.resolve())
 
-      networkInterface.bind().then(done)
-    })
+        networkInterface.bind().then(done)
+      })
+    )
   })
 
   describe('#_bindSocketWithAddress()', function () {
@@ -131,35 +136,44 @@ describe('DisposableInterface', function () {
       throw new Error(`Expected bind to reject`)
     })
 
-    it('should _onError when socket closes unexpectedly', function (done) {
-      const { networkInterface, socket } = harness('Wi-Fi')
-      sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
+    it(
+      'should _onError when socket closes unexpectedly',
+      withDone((done) => {
+        const { networkInterface, socket } = harness('Wi-Fi')
+        sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
 
-      ;(networkInterface as any)._bindSocketWithAddress(IPv4).then(() => socket.emit('close'))
+        ;(networkInterface as any)._bindSocketWithAddress(IPv4).then(() => socket.emit('close'))
 
-      socket.emit('listening')
-    })
-
-    it('should _onError on any other unexpected error', function (done) {
-      const { networkInterface, socket } = harness('Wi-Fi')
-      sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
-
-      ;(networkInterface as any)
-        ._bindSocketWithAddress(IPv4)
-        .then(() => socket.emit('error', new Error('Fake error for testing')))
-
-      socket.emit('listening')
-    })
-
-    it('should _onMessage when socket receives a message', function (done) {
-      const { networkInterface, socket } = harness('Wi-Fi')
-      sinon.stub(networkInterface, '_onMessage').callsFake(() => done())
-
-      ;(networkInterface as any)._bindSocketWithAddress(IPv4).then(() => {
-        socket.emit('message')
+        socket.emit('listening')
       })
+    )
 
-      socket.emit('listening')
-    })
+    it(
+      'should _onError on any other unexpected error',
+      withDone((done) => {
+        const { networkInterface, socket } = harness('Wi-Fi')
+        sinon.stub(networkInterface as any, '_onError').callsFake(() => done())
+
+        ;(networkInterface as any)
+          ._bindSocketWithAddress(IPv4)
+          .then(() => socket.emit('error', new Error('Fake error for testing')))
+
+        socket.emit('listening')
+      })
+    )
+
+    it(
+      'should _onMessage when socket receives a message',
+      withDone((done) => {
+        const { networkInterface, socket } = harness('Wi-Fi')
+        sinon.stub(networkInterface, '_onMessage').callsFake(() => done())
+
+        ;(networkInterface as any)._bindSocketWithAddress(IPv4).then(() => {
+          socket.emit('message')
+        })
+
+        socket.emit('listening')
+      })
+    )
   })
 })

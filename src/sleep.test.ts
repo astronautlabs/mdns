@@ -1,12 +1,12 @@
+import { describe, it, vi } from 'vitest'
 import { expect } from 'chai'
-import { jest } from '@jest/globals'
 
 import sinon from 'sinon'
 import _ from 'lodash'
 
 import { resetSleep, sleep } from './sleep'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('sleep', function () {
   it('should check for sleep and emit `wake` events', () => {
@@ -19,11 +19,11 @@ describe('sleep', function () {
     const stub = sinon.stub()
     sleep.on('wake', stub)
 
-    //jest.setSystemTime(Date.now() + 61*1000);
-    jest.advanceTimersByTime(60 * 1000) // first interval ok
+    //vi.setSystemTime(Date.now() + 61*1000);
+    vi.advanceTimersByTime(60 * 1000) // first interval ok
 
-    jest.setSystemTime(Date.now() + 1000 * 60 * 60)
-    jest.advanceTimersByTime(60 * 1000) // second interval emits wake
+    vi.setSystemTime(Date.now() + 1000 * 60 * 60)
+    vi.advanceTimersByTime(60 * 1000) // second interval emits wake
 
     expect(stub).to.have.been.calledOnce
   })
@@ -40,16 +40,16 @@ describe('sleep', function () {
     const stub = sinon.stub()
     sleep.on('wake', stub)
 
-    jest.advanceTimersByTime(60 * 1000) // first interval ok
+    vi.advanceTimersByTime(60 * 1000) // first interval ok
 
-    jest.setSystemTime(Date.now() + 1000 * 60 * 30)
+    vi.setSystemTime(Date.now() + 1000 * 60 * 30)
     for (let i = 0; i < 30; ++i) {
-      jest.advanceTimersByTime(60 * 1000)
-      jest.setSystemTime(Date.now() - 1000 * 60)
+      vi.advanceTimersByTime(60 * 1000)
+      vi.setSystemTime(Date.now() - 1000 * 60)
     }
 
-    jest.setSystemTime(Date.now() + 1000 * 60) // undo the last offset
-    jest.advanceTimersByTime(60 * 1000)
+    vi.setSystemTime(Date.now() + 1000 * 60) // undo the last offset
+    vi.advanceTimersByTime(60 * 1000)
     expect(stub).to.have.been.calledTwice
   })
 })

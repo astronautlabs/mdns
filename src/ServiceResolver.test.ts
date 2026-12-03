@@ -1,5 +1,6 @@
+import { describe, it, beforeEach, vi } from 'vitest'
+import { withDone } from './test-mocks'
 import { expect } from 'chai'
-import { jest } from '@jest/globals'
 import sinon from 'sinon'
 import _ from 'lodash'
 
@@ -11,7 +12,7 @@ import { ServiceResolver } from './ServiceResolver'
 import * as Fake from './test-mocks'
 import { Query } from './Query'
 
-jest.useFakeTimers()
+vi.useFakeTimers()
 
 describe('ServiceResolver', () => {
   const fullname = 'Instance (2)._service._tcp.local.'
@@ -106,39 +107,45 @@ describe('ServiceResolver', () => {
   })
 
   describe('#once()', () => {
-    it('should add a listener that gets removed after one use', function (done) {
-      const { resolver } = harness()
+    it(
+      'should add a listener that gets removed after one use',
+      withDone((done) => {
+        const { resolver } = harness()
 
-      // should only get called once (or mocha errs)
-      resolver.once('event', (one, two) => {
-        expect(one).to.equal(1)
-        expect(two).to.equal(2)
-        done()
+        // should only get called once (or mocha errs)
+        resolver.once('event', (one, two) => {
+          expect(one).to.equal(1)
+          expect(two).to.equal(2)
+          done()
+        })
+
+        resolver.emit('event', 1, 2)
+        resolver.emit('event')
       })
-
-      resolver.emit('event', 1, 2)
-      resolver.emit('event')
-    })
+    )
   })
 
   describe('#_addListeners()', () => {
-    it('should listen to networkInterface and networkInterface cache', function (done) {
-      const { resolver, networkInterface, cache } = harness()
-      const allCalled = _.after(4, done)
+    it(
+      'should listen to networkInterface and networkInterface cache',
+      withDone((done) => {
+        const { resolver, networkInterface, cache } = harness()
+        const allCalled = _.after(4, done)
 
-      sinon.stub(resolver, 'transition').callsFake(allCalled)
-      sinon.stub(resolver, '_onAnswer').callsFake(allCalled)
-      sinon.stub(resolver, '_onReissue').callsFake(allCalled)
-      sinon.stub(resolver, '_onExpired').callsFake(allCalled)
+        sinon.stub(resolver, 'transition').callsFake(allCalled)
+        sinon.stub(resolver, '_onAnswer').callsFake(allCalled)
+        sinon.stub(resolver, '_onReissue').callsFake(allCalled)
+        sinon.stub(resolver, '_onExpired').callsFake(allCalled)
 
-      resolver._removeListeners()
-      resolver._addListeners()
+        resolver._removeListeners()
+        resolver._addListeners()
 
-      networkInterface.emit('answer')
-      networkInterface.emit('error')
-      cache.emit('reissue')
-      cache.emit('expired')
-    })
+        networkInterface.emit('answer')
+        networkInterface.emit('error')
+        cache.emit('reissue')
+        cache.emit('expired')
+      })
+    )
   })
 
   describe('#_onReissue()', () => {
@@ -350,22 +357,25 @@ describe('ServiceResolver', () => {
   })
 
   describe('Sanity checks:', () => {
-    it('should resolve w/ all needed starting records', function (done) {
-      const { resolver } = harness()
+    it(
+      'should resolve w/ all needed starting records',
+      withDone((done) => {
+        const { resolver } = harness()
 
-      resolver.once('resolved', () => {
-        expect(resolver.addresses).to.eql(['1.1.1.1', '::1'])
-        expect(resolver.target).to.equal(target)
-        expect(resolver.port).to.equal(8000)
-        expect(resolver.txt).to.eql({})
-        expect(resolver.isResolved()).to.be.true
+        resolver.once('resolved', () => {
+          expect(resolver.addresses).to.eql(['1.1.1.1', '::1'])
+          expect(resolver.target).to.equal(target)
+          expect(resolver.port).to.equal(8000)
+          expect(resolver.txt).to.eql({})
+          expect(resolver.isResolved()).to.be.true
 
-        done()
+          done()
+        })
+
+        expect(resolver.isResolved()).to.be.false
+        resolver.start([PTR, SRV, TXT, A, AAAA])
       })
-
-      expect(resolver.isResolved()).to.be.false
-      resolver.start([PTR, SRV, TXT, A, AAAA])
-    })
+    )
 
     it('should not need/ask for AAAA in this case', () => {
       const { resolver } = harness()
@@ -410,16 +420,19 @@ describe('ServiceResolver', () => {
       resolver.stop()
     })
 
-    it('should resolve when needed answers come', function (done) {
-      const { resolver, networkInterface } = harness()
-      resolver.start([SRV, TXT])
-      resolver.on('resolved', done)
+    it(
+      'should resolve when needed answers come',
+      withDone((done) => {
+        const { resolver, networkInterface } = harness()
+        resolver.start([SRV, TXT])
+        resolver.on('resolved', done)
 
-      const packet = new Packet()
-      packet.setAnswers([A, AAAA])
+        const packet = new Packet()
+        packet.setAnswers([A, AAAA])
 
-      networkInterface.emit('answer', packet)
-    })
+        networkInterface.emit('answer', packet)
+      })
+    )
 
     it('should change queries if needed info changes', () => {
       const { resolver, query, networkInterface } = harness()
@@ -464,27 +477,30 @@ describe('ServiceResolver', () => {
       resolver.stop()
     })
 
-    it('should notify when service info gets updated', function (done) {
-      const { resolver, networkInterface } = harness()
+    it(
+      'should notify when service info gets updated',
+      withDone((done) => {
+        const { resolver, networkInterface } = harness()
 
-      resolver.start([SRV, TXT, A, AAAA]) // is now resolved
+        resolver.start([SRV, TXT, A, AAAA]) // is now resolved
 
-      resolver.on('updated', () => {
-        expect(resolver.port).to.equal(1111)
-        done()
+        resolver.on('updated', () => {
+          expect(resolver.port).to.equal(1111)
+          done()
+        })
+
+        const updated = new SRVRecord({
+          name: fullname,
+          target: target,
+          port: 1111 // <- new port
+        })
+
+        const packet = new Packet()
+        packet.setAnswers([updated])
+
+        networkInterface.emit('answer', packet)
       })
-
-      const updated = new SRVRecord({
-        name: fullname,
-        target: target,
-        port: 1111 // <- new port
-      })
-
-      const packet = new Packet()
-      packet.setAnswers([updated])
-
-      networkInterface.emit('answer', packet)
-    })
+    )
 
     it('should query for updates as records get stale', () => {
       const { resolver, query, cache } = harness()
@@ -496,7 +512,7 @@ describe('ServiceResolver', () => {
       cache.emit('reissue', A)
 
       // wait for batch timer
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
 
       expect(query.add).to.have.been.calledWithMatch([
         { name: fullname, qtype: RType.SRV },
@@ -518,7 +534,7 @@ describe('ServiceResolver', () => {
       cache.emit('reissue', A)
 
       // wait for batch timer
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
 
       expect(query.add).to.have.been.calledWithMatch([
         { name: fullname, qtype: RType.SRV },
@@ -527,23 +543,29 @@ describe('ServiceResolver', () => {
       ])
     })
 
-    it('should go down if the SRV dies (notified from cache)', function (done) {
-      const { resolver, cache } = harness()
+    it(
+      'should go down if the SRV dies (notified from cache)',
+      withDone((done) => {
+        const { resolver, cache } = harness()
 
-      resolver.start([SRV, TXT, A, AAAA]) // is now resolved
-      resolver.on('down', done)
+        resolver.start([SRV, TXT, A, AAAA]) // is now resolved
+        resolver.on('down', done)
 
-      cache.emit('expired', SRV)
-    })
+        cache.emit('expired', SRV)
+      })
+    )
 
-    it('should go down if the SRV dies, even if unresolved', function (done) {
-      const { resolver, cache } = harness()
+    it(
+      'should go down if the SRV dies, even if unresolved',
+      withDone((done) => {
+        const { resolver, cache } = harness()
 
-      resolver.start()
-      resolver.on('down', done)
+        resolver.start()
+        resolver.on('down', done)
 
-      cache.emit('expired', SRV)
-    })
+        cache.emit('expired', SRV)
+      })
+    )
 
     it('should ignore interface and cache events in stopped state', () => {
       const { resolver, networkInterface, cache } = harness()
@@ -564,7 +586,7 @@ describe('ServiceResolver', () => {
       resolver.start()
       expect(resolver.state).to.equal('unresolved')
 
-      jest.advanceTimersByTime(10 * 1000)
+      vi.advanceTimersByTime(10 * 1000)
       expect(resolver.state).to.equal('stopped')
     })
 
