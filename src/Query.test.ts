@@ -222,6 +222,26 @@ describe('Query', () => {
       expect((query as any)._next).to.equal(1000 * 2)
     })
 
+    it('should queue next send after sending a packet', () => {
+      const networkInterface = Fake.NetworkInterface()
+      const offswitch = Fake.EventEmitter()
+      networkInterface.cache = new ExpiringRecordCollection()
+
+      const query = new Query(networkInterface, offswitch)
+
+      const packet = new Packet()
+      packet.setQuestions(['fake'])
+
+      sinon.stub(query as any, '_makePacket')
+      sinon.stub(query as any, '_addKnownAnswers').returns(packet)
+
+      ;(query as any)._send()
+
+      expect(networkInterface.send).to.have.been.calledWith(packet)
+      expect((query as any)._makePacket).to.have.been.called
+      expect((query as any)._next).to.equal(1000 * 2)
+    })
+
     it('should not queue further sends for non-continuous queries', () => {
       const networkInterface = Fake.NetworkInterface()
       const offswitch = Fake.EventEmitter()

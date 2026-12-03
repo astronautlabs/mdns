@@ -222,8 +222,8 @@ export class Query extends EventEmitter {
     // add known answers (with adjusted TTLs) to the outgoing packet
     const packet = this._addKnownAnswers(this._queuedPacket)
 
+    // an empty packet (every question already answered) is not sent
     if (!packet.isEmpty()) this._intf.send(packet)
-    else // [debug]: No questions to send, suppressing empty packet (${this._id});
 
     // queue next. the packet is prepared in advance for duplicate question checks
     if (this._isContinuous) {
