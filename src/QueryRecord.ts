@@ -1,3 +1,4 @@
+import { BufferWrapper } from './BufferWrapper.js'
 import { hash } from './hash.js'
 import { RClass, RNums, RType } from './constants.js'
 import { HashableRecord } from './RecordCollection.js'
@@ -45,7 +46,7 @@ export class QueryRecord implements HashableRecord {
    * @param  {BufferWrapper} wrapper
    * @return {QueryRecord}
    */
-  static fromBuffer(wrapper) {
+  static fromBuffer(wrapper: BufferWrapper) {
     const name = wrapper.readFQDN()
     const qtype = wrapper.readUInt16BE()
     const classBit = wrapper.readUInt16BE() // top bit of rrclass field reused as QU/QM bit
@@ -61,7 +62,7 @@ export class QueryRecord implements HashableRecord {
   /**
    * @param {BufferWrapper} wrapper
    */
-  writeTo(wrapper) {
+  writeTo(wrapper: BufferWrapper) {
     // flip top bit of qclass to indicate a QU question
     const classField = this.QU ? this.qclass | 0x8000 : this.qclass
 
@@ -73,7 +74,7 @@ export class QueryRecord implements HashableRecord {
   /**
    * Check if a query recrod is the exact same as this one (ANY doesn't count)
    */
-  equals(queryRecord) {
+  equals(queryRecord: QueryRecord) {
     return this.hash === queryRecord.hash
   }
 
@@ -84,7 +85,11 @@ export class QueryRecord implements HashableRecord {
   toParts() {
     const type = RNums[this.qtype] || this.qtype
 
-    return [this.name, misc.color(type, 'blue'), this.QU ? misc.color('QU', 'yellow') : 'QM']
+    return [
+      this.name,
+      misc.color(String(type), 'blue'),
+      this.QU ? misc.color('QU', 'yellow') : 'QM'
+    ]
   }
 
   toString() {

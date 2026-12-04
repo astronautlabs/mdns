@@ -3,6 +3,7 @@ import { hash } from './hash.js'
 import { RClass, RNums, RType } from './constants.js'
 
 import * as misc from './misc.js'
+import type { QueryRecord } from './QueryRecord.js'
 import { MulticastDNS, ResolverOptions } from './MulticastDNS.js'
 
 export interface ResourceRecordInit {
@@ -11,10 +12,10 @@ export interface ResourceRecordInit {
   rrclass?: number
   ttl?: number
   isUnique?: boolean
-  additionals?: any[]
+  additionals?: ResourceRecord[]
 }
 
-const RClasses = {
+const RClasses: Record<string, number> = {
   ARecord: RType.A,
   PTRRecord: RType.PTR,
   TXTRecord: RType.TXT,
@@ -43,8 +44,8 @@ export abstract class ResourceRecord {
     this.rrtype = fields.rrtype || RClasses[this.constructor.name]
     this.rrclass = fields.rrclass || RClass.IN
 
-    if ('ttl' in fields) this.ttl = fields.ttl
-    if ('isUnique' in fields) this.isUnique = fields.isUnique
+    if (fields.ttl !== undefined) this.ttl = fields.ttl
+    if (fields.isUnique !== undefined) this.isUnique = fields.isUnique
 
     this.additionals = fields.additionals ?? []
   }
@@ -52,9 +53,9 @@ export abstract class ResourceRecord {
   name: string
   rrtype: number
   rrclass: number
-  ttl: number
-  isUnique: boolean
-  additionals: any[]
+  ttl!: number
+  isUnique!: boolean
+  additionals: ResourceRecord[]
 
   /**
    * Parse a record from a buffer. Starts reading the wrapped buffer at w/e
@@ -63,7 +64,7 @@ export abstract class ResourceRecord {
    * @param  {BufferWrapper} wrapper
    * @return {ResourceRecord}
    */
-  static fromBuffer(wrapper) {
+  static fromBuffer(wrapper: BufferWrapper) {
     const name = wrapper.readFQDN()
     const rrtype = wrapper.readUInt16BE()
     const rrclass = wrapper.readUInt16BE()
@@ -88,9 +89,9 @@ export abstract class ResourceRecord {
     return new UnknownResourceRecord(fields, wrapper)
   }
 
-  namehash: string
-  rdatahash: string
-  hash: string
+  namehash!: string
+  rdatahash!: string
+  hash!: string
 
   /**
    * Makes a couple hashes of record properties so records can get compared
@@ -110,7 +111,7 @@ export abstract class ResourceRecord {
    * Writes the record to a wrapped buffer at the wrapper's current position.
    * @param {BufferWrapper} wrapper
    */
-  writeTo(wrapper) {
+  writeTo(wrapper: BufferWrapper) {
     const classField = this.isUnique ? this.rrclass | 0x8000 : this.rrclass
 
     // record info
@@ -140,7 +141,7 @@ export abstract class ResourceRecord {
    * @param  {ResourceRecord} record
    * @return {boolean}
    */
-  conflictsWith(record) {
+  conflictsWith(record: ResourceRecord) {
     const hasConflict =
       this.isUnique &&
       record.isUnique &&
@@ -157,7 +158,7 @@ export abstract class ResourceRecord {
    * @param  {QueryRecord} question
    * @return {boolean}
    */
-  canAnswer(question) {
+  canAnswer(question: QueryRecord) {
     return (
       (this.rrclass === question.qclass || question.qclass === RClass.ANY) &&
       (this.rrtype === question.qtype || question.qtype === RType.ANY) &&
@@ -168,7 +169,7 @@ export abstract class ResourceRecord {
   /**
    * Records are equal if name/type/class and rdata are the same
    */
-  equals(record) {
+  equals(record: ResourceRecord) {
     return this.hash === record.hash
   }
 
@@ -193,7 +194,7 @@ export abstract class ResourceRecord {
    * @param  {ResourceRecord} record
    * @return {number}
    */
-  compare(record) {
+  compare(record: ResourceRecord) {
     if (this.equals(record)) return 0
 
     if (this.rrclass > record.rrclass) return 1
@@ -224,21 +225,22 @@ export abstract class ResourceRecord {
    * @param  {object} properties
    * @return {boolean}
    */
-  matches(properties) {
-    return Object.keys(properties)
-      .map((key) => [key, properties[key]])
-      .every(([key, value]) => {
-        return typeof this[key] === 'string' && typeof value === 'string'
-          ? this[key].toUpperCase() === value.toUpperCase()
-          : misc.equals(this[key], value)
-      })
+  matches(properties: Record<string, unknown>) {
+    const fields = this as unknown as Record<string, unknown>
+    return Object.entries(properties).every(([key, value]) => {
+      const own = fields[key]
+      return typeof own === 'string' && typeof value === 'string'
+        ? own.toUpperCase() === value.toUpperCase()
+        : misc.equals(own, value)
+    })
   }
 
   /**
    * Returns a clone of the record, making a new object
    */
-  clone() {
-    return new (this.constructor as any)(this)
+  clone(): this {
+    const Record = this.constructor as new (fields: this) => this
+    return new Record(this)
   }
 
   /**
@@ -249,7 +251,7 @@ export abstract class ResourceRecord {
    * Good: record.updateWith(() => {record.target = 'new.local.'});
    *
    */
-  updateWith(fn) {
+  updateWith(fn: (record: this) => void) {
     // give record to updater function to modify
     fn(this)
     // rehash in case name/rdata changed
@@ -276,14 +278,14 @@ export abstract class ResourceRecord {
    * so stuff can get printed nicely in columns. Only ever used in debugging.
    */
   toParts() {
-    const parts = []
+    const parts: string[] = []
 
     const type = this.constructor.name === 'Unknown' ? this.rrtype : this.constructor.name
 
-    const ttl = this.ttl === 0 ? misc.color(this.ttl, 'red') : String(this.ttl)
+    const ttl = this.ttl === 0 ? misc.color(String(this.ttl), 'red') : String(this.ttl)
 
     parts.push(this.name)
-    parts.push(this.ttl === 0 ? misc.color(type, 'red') : misc.color(type, 'blue'))
+    parts.push(this.ttl === 0 ? misc.color(String(type), 'red') : misc.color(String(type), 'blue'))
 
     parts.push(ttl)
     parts.push(String(this._getRDataStr()))
@@ -294,7 +296,7 @@ export abstract class ResourceRecord {
   }
 
   protected abstract _getRDataStr(): string
-  protected abstract _writeRData(wrapper: BufferWrapper)
+  protected abstract _writeRData(wrapper: BufferWrapper): void
   protected abstract _hashRData(): string
 
   toString() {
@@ -330,7 +332,7 @@ export class ARecord extends ResourceRecord {
 
   address: string
 
-  _readRData(wrapper) {
+  _readRData(wrapper: BufferWrapper) {
     const _len = wrapper.readUInt16BE()
     const n1 = wrapper.readUInt8()
     const n2 = wrapper.readUInt8()
@@ -371,7 +373,7 @@ export interface PTRRecordInit extends ResourceRecordInit {
  * PTR record
  */
 export class PTRRecord extends ResourceRecord {
-  constructor(fields, wrapper?: BufferWrapper) {
+  constructor(fields: PTRRecordInit, wrapper?: BufferWrapper) {
     super({
       ttl: 4500,
       isUnique: false,
@@ -387,12 +389,12 @@ export class PTRRecord extends ResourceRecord {
 
   PTRDName: string
 
-  _readRData(wrapper) {
+  _readRData(wrapper: BufferWrapper) {
     const _len = wrapper.readUInt16BE()
     this.PTRDName = wrapper.readFQDN()
   }
 
-  _writeRData(wrapper) {
+  _writeRData(wrapper: BufferWrapper) {
     wrapper.writeFQDN(this.PTRDName)
   }
 
@@ -406,7 +408,7 @@ export class PTRRecord extends ResourceRecord {
 }
 
 export interface TXTRecordInit extends ResourceRecordInit {
-  txt: Record<string, string>
+  txt?: misc.TXTData
 }
 
 /**
@@ -425,7 +427,7 @@ export interface TXTRecordInit extends ResourceRecordInit {
  * Important note: keys are case insensitive
  */
 export class TXTRecord extends ResourceRecord {
-  constructor(fields, wrapper?: BufferWrapper) {
+  constructor(fields: TXTRecordInit, wrapper?: BufferWrapper) {
     super({
       ttl: 4500,
       isUnique: true,
@@ -440,18 +442,19 @@ export class TXTRecord extends ResourceRecord {
     this._makehashes()
   }
 
-  txtRaw: Record<string, true | Buffer>
-  txt: Record<string, true | string>
+  txtRaw: Record<string, true | Buffer | null>
+  txt: Record<string, true | string | null>
 
-  _readRData(wrapper) {
+  _readRData(wrapper: BufferWrapper) {
     const rdataLength = wrapper.readUInt16BE()
     const end = wrapper.tell() + rdataLength
-    let len
+    let len: number
 
     // read each key: value pair
     while (wrapper.tell() < end && (len = wrapper.readUInt8())) {
       let key = ''
-      let chr, value
+      let chr: string | undefined
+      let value: Buffer | true | null
 
       while (len-- > 0 && (chr = wrapper.readString(1)) !== '=') {
         key += chr
@@ -466,7 +469,7 @@ export class TXTRecord extends ResourceRecord {
     }
   }
 
-  _writeRData(wrapper) {
+  _writeRData(wrapper: BufferWrapper) {
     // need to at least put a 0 byte if no txt data
     if (!Object.keys(this.txtRaw).length) {
       return wrapper.writeUInt8(0)
@@ -527,10 +530,10 @@ export class AAAARecord extends ResourceRecord {
 
   address: string
 
-  _readRData(wrapper) {
+  _readRData(wrapper: BufferWrapper) {
     const _len = wrapper.readUInt16BE()
     const raw = wrapper.read(16)
-    const parts = []
+    const parts: string[] = []
 
     for (let i = 0; i < raw.length; i += 2) {
       parts.push(raw.readUInt16BE(i).toString(16))
@@ -542,8 +545,8 @@ export class AAAARecord extends ResourceRecord {
       .replace(/:{3,4}/, '::')
   }
 
-  _writeRData(wrapper) {
-    function expandIPv6(str) {
+  _writeRData(wrapper: BufferWrapper) {
+    function expandIPv6(str: string) {
       let ip = str
 
       // replace ipv4 address if any
@@ -551,7 +554,7 @@ export class AAAARecord extends ResourceRecord {
 
       if (ipv4_match) {
         ip = ipv4_match[1]
-        const ipv4 = ipv4_match[2].match(/[0-9]+/g)
+        const ipv4 = ipv4_match[2].match(/[0-9]+/g) ?? []
 
         for (let i = 0; i < 4; i++) {
           ipv4[i] = parseInt(ipv4[i], 10).toString(16)
@@ -632,7 +635,7 @@ export class SRVRecord extends ResourceRecord {
   priority: number
   weight: number
 
-  _readRData(wrapper) {
+  _readRData(wrapper: BufferWrapper) {
     const _len = wrapper.readUInt16BE()
     this.priority = wrapper.readUInt16BE()
     this.weight = wrapper.readUInt16BE()
@@ -640,7 +643,7 @@ export class SRVRecord extends ResourceRecord {
     this.target = wrapper.readFQDN()
   }
 
-  _writeRData(wrapper) {
+  _writeRData(wrapper: BufferWrapper) {
     wrapper.writeUInt16BE(this.priority)
     wrapper.writeUInt16BE(this.weight)
     wrapper.writeUInt16BE(this.port)
@@ -688,7 +691,7 @@ export class NSECRecord extends ResourceRecord {
 
   existing: number[]
 
-  _readRData(wrapper) {
+  _readRData(wrapper: BufferWrapper) {
     const rdataLength = wrapper.readUInt16BE()
     const rdataEnd = wrapper.tell() + rdataLength
 
@@ -707,7 +710,7 @@ export class NSECRecord extends ResourceRecord {
     // So here we're doing 1 byte of the field at a time
     //
     for (let maskNum = 0; maskNum < len; maskNum++) {
-      const mask = wrapper.readUInt8(1)
+      const mask = wrapper.readUInt8()
       if (mask === 0) continue
 
       for (let bit = 0; bit < 8; bit++) {
@@ -722,7 +725,7 @@ export class NSECRecord extends ResourceRecord {
     }
   }
 
-  _writeRData(wrapper) {
+  _writeRData(wrapper: BufferWrapper) {
     // restricted form, only rrtypes up to 255
     const rrtypes = [...new Set(this.existing)].filter((x) => x <= 255)
 
@@ -756,14 +759,14 @@ export class NSECRecord extends ResourceRecord {
 }
 
 export interface UnknownResourceRecordInit extends ResourceRecordInit {
-  rdata: Buffer
+  rdata?: Buffer
 }
 
 /**
  * Unknown record, anything not describe above. Could be OPT records, etc.
  */
 export class UnknownResourceRecord extends ResourceRecord {
-  constructor(fields, wrapper?: BufferWrapper) {
+  constructor(fields: UnknownResourceRecordInit, wrapper?: BufferWrapper) {
     super({
       ttl: 120,
       isUnique: true,
@@ -778,7 +781,7 @@ export class UnknownResourceRecord extends ResourceRecord {
   }
 
   rdata: Buffer
-  RData: Buffer
+  RData!: Buffer
 
   _readRData(wrapper: BufferWrapper) {
     const rdataLength = wrapper.readUInt16BE()
@@ -795,7 +798,7 @@ export class UnknownResourceRecord extends ResourceRecord {
 
   _getRDataStr() {
     // replace non-ascii characters w/ gray dots
-    function ascii(chr) {
+    function ascii(chr: string) {
       return /[ -~]/.test(chr) ? chr : misc.color('.', 'grey')
     }
 

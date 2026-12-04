@@ -1,9 +1,13 @@
 import { EventEmitter } from 'node:events'
 
-type StateMap = Record<string, Record<string, (...args) => void>>
+// Each handler takes the arguments its event is handled or entered with.
+
+// Handlers declare their own parameter types, which `unknown[]` would reject.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type StateMap = Record<string, Record<string, (...args: any[]) => void>>
 
 export class StateMachine extends EventEmitter {
-  states: StateMap
+  states!: StateMap
   state = ''
   prevState = ''
 
@@ -14,9 +18,9 @@ export class StateMachine extends EventEmitter {
    * Incidentally, this is why this version of the library uses "tld" to refer to the
    * "local" part of an FQDN instead of "domain" like older versions did.
    */
-  private domain: never
+  private domain!: never
 
-  private invoke(state, eventName, ...args) {
+  private invoke(state: string, eventName: string, ...args: unknown[]) {
     const func = this.states[state]?.[eventName]
     if (func !== undefined) {
       if (typeof func !== 'function')
@@ -28,7 +32,7 @@ export class StateMachine extends EventEmitter {
     }
   }
 
-  transition(to, ...args) {
+  transition(to: string, ...args: unknown[]) {
     if (!this.states[to]) throw new Error(`Can't transition, state ${to} doesn't exist!`)
 
     //console.log(`[${this.constructor.name}] ${from ?? '<initial>'} -> ${to}`);
@@ -40,7 +44,7 @@ export class StateMachine extends EventEmitter {
     this.invoke(this.state, 'enter', ...args)
   }
 
-  handle(eventName: string, ...args) {
+  handle(eventName: string, ...args: unknown[]) {
     //console.log(`[${this.constructor.name}] event: ${eventName}`);
     this.invoke(this.state, eventName, ...args)
   }

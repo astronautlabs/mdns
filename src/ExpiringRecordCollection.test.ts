@@ -113,7 +113,7 @@ describe('ExpiringRecordCollection', function () {
       const clone = collection.get(PTR)
 
       expect(clone).to.not.equal(PTR)
-      expect(clone.ttl).to.equal(7)
+      expect(clone?.ttl).to.equal(7)
     })
   })
 

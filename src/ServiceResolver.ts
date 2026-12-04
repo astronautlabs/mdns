@@ -2,7 +2,7 @@ import * as misc from './misc.js'
 
 import { EventEmitter } from 'node:events'
 import { QueryRecord } from './QueryRecord.js'
-import { Query } from './Query.js'
+import { Query, Question } from './Query.js'
 import { TimerContainer } from './TimerContainer.js'
 import { StateMachine } from './StateMachine.js'
 
@@ -11,6 +11,8 @@ import { AAAARecord, ARecord, ResourceRecord, SRVRecord, TXTRecord } from './Res
 import { NetworkInterface } from './NetworkInterface.js'
 import { Packet } from './Packet.js'
 import { Service } from './Service.js'
+
+type ReissueRecord = Pick<ResourceRecord, 'name' | 'rrtype'>
 
 /**
  * Service Resolver
@@ -41,11 +43,11 @@ export class ServiceResolver extends StateMachine {
     this._interface = intf
 
     const parts = misc.parse(fullname)
-    this.instance = parts.instance
-    this.serviceType = parts.service
-    this.protocol = parts.protocol
+    this.instance = parts.instance ?? ''
+    this.serviceType = parts.service ?? ''
+    this.protocol = parts.protocol ?? ''
 
-    this.tld = parts.tld
+    this.tld = parts.tld ?? ''
 
     // e.g. _http._tcp.local.
     this.ptrname = misc.fqdn(this.serviceType, this.protocol, this.tld)
@@ -69,12 +71,12 @@ export class ServiceResolver extends StateMachine {
   protocol: string
   tld: string
   ptrname: string
-  target: string
-  port: number
+  target: string | null
+  port: number | null
   addresses: string[]
-  txt: Record<string, true | string>
-  txtRaw: Record<string, true | Buffer>
-  private _batch: ResourceRecord[] = []
+  txt: Record<string, true | string | null> | null
+  txtRaw: Record<string, true | Buffer | null> | null
+  private _batch: ReissueRecord[] = []
 
   states = {
     unresolved: {
@@ -87,14 +89,14 @@ export class ServiceResolver extends StateMachine {
         this._queryForMissing()
       },
 
-      incomingRecords: (records) => {
+      incomingRecords: (records: ResourceRecord[]) => {
         const wasUpdated = this._processRecords(records)
 
         if (this.isResolved()) this.transition('resolved')
         else if (wasUpdated) this._queryForMissing()
       },
 
-      reissue: (record) => {
+      reissue: (record: ReissueRecord) => {
         this._batchReissue(record)
       },
 
@@ -110,14 +112,14 @@ export class ServiceResolver extends StateMachine {
         this.emit('resolved')
       },
 
-      incomingRecords: (records) => {
+      incomingRecords: (records: ResourceRecord[]) => {
         const wasUpdated = this._processRecords(records)
 
         if (!this.isResolved()) this.transition('unresolved')
         else if (wasUpdated) this.emit('updated')
       },
 
-      reissue: (record) => {
+      reissue: (record: ReissueRecord) => {
         this._batchReissue(record)
       },
 
@@ -209,15 +211,15 @@ export class ServiceResolver extends StateMachine {
       name: this.instance,
       type: { name: serviceType, protocol },
       domain: this.tld,
-      host: this.target,
-      port: this.port,
+      host: this.target ?? '',
+      port: this.port ?? 0,
       addresses: this.addresses.slice(),
       txt: this.txt ? Object.assign({}, this.txt) : {},
       txtRaw: this.txtRaw ? Object.assign({}, this.txtRaw) : {}
     }))
   }
 
-  private _service: Service = undefined
+  private _service?: Service
 
   isResolved() {
     return !!this.addresses.length && !!this.target && !!this.port && !!this.txtRaw
@@ -233,7 +235,10 @@ export class ServiceResolver extends StateMachine {
       'answer',
       (this._onAnswerHandler = (packet: Packet) => this._onAnswer(packet))
     )
-    this._interface.once('error', (this._onErrorHandler = (err) => this.transition('stopped', err)))
+    this._interface.once(
+      'error',
+      (this._onErrorHandler = (err: Error) => this.transition('stopped', err))
+    )
     this._interface.cache.on(
       'reissue',
       (this._onReissueHandler = (record: ResourceRecord) => this._onReissue(record))
@@ -244,10 +249,10 @@ export class ServiceResolver extends StateMachine {
     )
   }
 
-  private _onAnswerHandler
-  private _onErrorHandler
-  private _onReissueHandler
-  private _onExpiredHandler
+  private _onAnswerHandler?: (packet: Packet) => void
+  private _onErrorHandler?: (err: Error) => void
+  private _onReissueHandler?: (record: ResourceRecord) => void
+  private _onExpiredHandler?: (record: ResourceRecord) => void
 
   _removeListeners() {
     if (this._onAnswerHandler) this._interface.off('answer', this._onAnswerHandler)
@@ -344,8 +349,10 @@ export class ServiceResolver extends StateMachine {
     const records = incoming.filter((record) => record.ttl > 0)
     if (!records.length) return false
 
-    const findOne = (params) => records.find((record) => record.matches(params))
-    const findAll = (params) => records.filter((record) => record.matches(params))
+    const findOne = (params: Record<string, unknown>) =>
+      records.find((record) => record.matches(params))
+    const findAll = (params: Record<string, unknown>) =>
+      records.filter((record) => record.matches(params))
 
     // SRV/TXT before A/AAAA, since they contain the target for A/AAAA records
     const SRV = findOne({ rrtype: RType.SRV, name: this.fullname }) as SRVRecord
@@ -408,7 +415,7 @@ export class ServiceResolver extends StateMachine {
   _queryForMissing() {
     // [debug]: Getting missing records;
 
-    const questions = []
+    const questions: Question[] = []
 
     // get missing SRV
     if (!this.target) questions.push({ name: this.fullname, qtype: RType.SRV })
@@ -434,10 +441,10 @@ export class ServiceResolver extends StateMachine {
    * Checks the cache for missing records. Tells the fsm to handle new records
    * if it finds anything
    */
-  _checkCache(questions) {
+  _checkCache(questions: Question[]) {
     // [debug]: Checking cache for needed records;
 
-    const answers = []
+    const answers: ResourceRecord[] = []
 
     // check cache for answers to each question
     questions.forEach((question, index) => {
@@ -459,7 +466,7 @@ export class ServiceResolver extends StateMachine {
    * continuous, they keep asking until they get the records or until they
    * are stopped by the resolver with `this._cancelQueries()`.
    */
-  _sendQueries(questions) {
+  _sendQueries(questions: Question[]) {
     // [debug]: Sending queries for needed records;
 
     // stop any existing queries, they might be stale now
@@ -479,7 +486,7 @@ export class ServiceResolver extends StateMachine {
    * (80-82%, 85-87% of the TTL, etc) so reissue queries are batched here to
    * prevent a bunch of outgoing queries from being sent back to back 10ms apart.
    */
-  _batchReissue(record: ResourceRecord) {
+  _batchReissue(record: ReissueRecord) {
     //debug('Batching record for reissue %s', record);
 
     this._batch.push(record)
@@ -499,7 +506,7 @@ export class ServiceResolver extends StateMachine {
   /**
    * Asks for updates to records. Only sends one query out (non-continuous).
    */
-  _sendReissueQuery(records: ResourceRecord[]) {
+  _sendReissueQuery(records: ReissueRecord[]) {
     //debug('Reissuing query for cached records: %r', records);
 
     const questions = records.map(({ name, rrtype }) => ({ name, qtype: rrtype }))

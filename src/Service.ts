@@ -6,6 +6,6 @@ export interface Service {
   host: string
   port: number
   addresses: string[]
-  txt: Record<string, true | string>
-  txtRaw: Record<string, true | Buffer>
+  txt: Record<string, true | string | null>
+  txtRaw: Record<string, true | Buffer | null>
 }

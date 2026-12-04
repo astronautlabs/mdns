@@ -15,7 +15,7 @@ import { Platform } from './Platform.js'
  * objects will be treated as 'legacy' queries by other responders.
  */
 export class DisposableInterface extends NetworkInterface {
-  constructor(name, addresses: Address[]) {
+  constructor(name: string, addresses: Address[]) {
     // [debug]: Creating new DisposableInterface on ${name}:;
     super(name)
 
@@ -38,7 +38,7 @@ export class DisposableInterface extends NetworkInterface {
    */
   static create(name?: string): DisposableInterface {
     return name
-      ? new this(name, Platform.getNetworkInterfaces()[name])
+      ? new this(name, Platform.getNetworkInterfaces()[name] ?? [])
       : new this('INADDR_ANY', [
           { address: '0.0.0.0', family: 'IPv4' }
           // {address: '::', family: 'IPv6'},

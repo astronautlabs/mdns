@@ -51,10 +51,10 @@ export class MulticastResponse extends EventEmitter {
     offswitch.once('stop', (this._onStopHandler = () => this.stop()))
   }
 
-  private _onAnswerHandler
-  private _onErrorHandler
-  private _onWakeHandler
-  private _onStopHandler
+  private _onAnswerHandler: (packet: Packet) => void
+  private _onErrorHandler: () => void
+  private _onWakeHandler: () => void
+  private _onStopHandler: () => void
 
   _id: string
   _intf: NetworkInterface
@@ -65,7 +65,7 @@ export class MulticastResponse extends EventEmitter {
   _delay = 0
   _isDefensive = false
   _next = ONE_SECOND
-  _queuedPacket: Packet
+  _queuedPacket = new Packet()
 
   /**
    * repeat responses, first at 1s apart, then increasing by a factor of 2
@@ -87,7 +87,7 @@ export class MulticastResponse extends EventEmitter {
     return this
   }
 
-  repeat(num) {
+  repeat(num: number) {
     this._repeats = num
     return this
   }
@@ -96,7 +96,7 @@ export class MulticastResponse extends EventEmitter {
    * Some responses are 'defensive' in that they are responding to probes or
    * correcting some problem like an erroneous TTL=0.
    */
-  defensive(bool) {
+  defensive(bool: boolean) {
     this._isDefensive = !!bool
     return this
   }
@@ -149,7 +149,7 @@ export class MulticastResponse extends EventEmitter {
     const packet = this._suppressRecents(this._queuedPacket)
 
     // send packet, stop when all responses have been sent
-    this._intf.send(packet, null, () => {
+    this._intf.send(packet, undefined, () => {
       if (this._repeats <= 0) this.stop()
     })
 
@@ -170,7 +170,7 @@ export class MulticastResponse extends EventEmitter {
    */
   _makePacket() {
     const packet = new Packet()
-    const additionals = new RecordCollection()
+    const additionals = new RecordCollection<ResourceRecord>()
 
     this._answers.forEach((answer) => {
       additionals.addEach(answer.additionals)
@@ -193,7 +193,7 @@ export class MulticastResponse extends EventEmitter {
    * @param  {Packet} packet - the outgoing packet
    * @return {Packet}
    */
-  _suppressRecents(packet) {
+  _suppressRecents(packet: Packet) {
     const range = this._isDefensive ? 0.25 : 1.0
 
     const answers = packet.answers.filter((record) => !this._intf.hasRecentlySent(record, range))
@@ -220,7 +220,7 @@ export class MulticastResponse extends EventEmitter {
    *
    * @param {Packet} packet - the incoming probe packet
    */
-  _onAnswer(packet) {
+  _onAnswer(packet: Packet) {
     if (this._isStopped) return
 
     // prevent this response from accidentally suppressing itself
@@ -282,7 +282,7 @@ export class GoodbyeResponse extends MulticastResponse {
   }
 
   // Don't suppress recents on goodbyes, return provided packet unchanged
-  _suppressRecents = (p) => p
+  _suppressRecents = (p: Packet) => p
 
   // Don't do answer suppression on goodbyes
   _onAnswer = () => {}
@@ -320,9 +320,9 @@ export class UnicastResponse extends EventEmitter {
     sleep.on('wake', (this._onWakeHandler = () => this.stop()))
   }
 
-  private _onErrorHandler
-  private _onStopHandler
-  private _onWakeHandler
+  private _onErrorHandler: () => void
+  private _onStopHandler: () => void
+  private _onWakeHandler: () => void
 
   _id: string
   _intf: NetworkInterface
@@ -331,17 +331,17 @@ export class UnicastResponse extends EventEmitter {
   _timers = new TimerContainer()
   _delay = 0
   _isDefensive = false
-  _destination: NetworkPort = null // will be filled in respondTo() before it is used in start()
+  _destination?: NetworkPort // will be filled in respondTo() before it is used in start()
   _isLegacy = false
-  _headerID: number = null
-  _questions: QueryRecord[]
+  _headerID = 0
+  _questions: QueryRecord[] = []
   _isStopped = false
 
   /**
    * Adds records to be sent out.
    * @param {ResourceRecords|ResourceRecords[]} arg
    */
-  add(arg) {
+  add(arg: ResourceRecord | ResourceRecord[]) {
     const records = Array.isArray(arg) ? arg : [arg]
 
     // In any case where there may be multiple responses, like when all outgoing
@@ -352,7 +352,7 @@ export class UnicastResponse extends EventEmitter {
     return this
   }
 
-  defensive(bool) {
+  defensive(bool: boolean) {
     this._isDefensive = !!bool
     return this
   }
@@ -426,14 +426,14 @@ export class UnicastResponse extends EventEmitter {
 
     let answers = this._answers.toArray()
     let additionals = answers
-      .reduce((result, answer) => result.concat(answer.additionals), [])
+      .flatMap((answer) => answer.additionals)
       .filter((add) => !~answers.indexOf(add))
 
     additionals = [...new Set(additionals)]
 
     // Set TTL=10 on records for legacy responses. Use clones to prevent
     // altering the original record set.
-    function legacyify(record) {
+    function legacyify(record: ResourceRecord) {
       const clone = record.clone()
       clone.isUnique = false
       clone.ttl = 10

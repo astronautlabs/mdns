@@ -45,7 +45,7 @@ export class ExpiringRecordCollection extends EventEmitter {
     if (records) this.addEach(records)
   }
 
-  private _desc: string
+  private _desc: string | undefined
   private _records: Record<string, ResourceRecord>
   private _related: Record<string, Set<string>>
   private _insertionTime: Record<string, number>
@@ -269,7 +269,7 @@ export class ExpiringRecordCollection extends EventEmitter {
    * @return {ResouceRecords[]}
    */
   _filterTTL(records: ResourceRecord[], cutoff: number) {
-    return records.reduce((result, record) => {
+    return records.reduce<ResourceRecord[]>((result, record) => {
       const then = this._insertionTime[record.hash]
       const elapsed = ~~((Date.now() - then) / ONE_SECOND)
       const percent = (record.ttl - elapsed) / record.ttl
@@ -303,7 +303,7 @@ export class ExpiringRecordCollection extends EventEmitter {
 
     const expired = () => this.delete(record)
     const reissue = () => this.emit('reissue', record)
-    const random = (min, max) => Math.random() * (max - min) + min
+    const random = (min: number, max: number) => Math.random() * (max - min) + min
 
     this._timerContainers[id].setLazy(reissue, ttl * random(0.8, 0.82))
     this._timerContainers[id].setLazy(reissue, ttl * random(0.85, 0.87))

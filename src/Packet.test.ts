@@ -94,17 +94,17 @@ describe('Packet', () => {
   })
 
   describe('#parseBuffer', () => {
-    const isResourceRecord = (record) => record instanceof ResourceRecord
-    const isQueryRecord = (record) => record instanceof QueryRecord
+    const isResourceRecord = (record: unknown) => record instanceof ResourceRecord
+    const isQueryRecord = (record: unknown) => record instanceof QueryRecord
 
-    function expectRightTypes(packet) {
+    function expectRightTypes(packet: Packet) {
       expect(packet.questions.every(isQueryRecord)).to.be.true
       expect(packet.answers.every(isResourceRecord)).to.be.true
       expect(packet.additionals.every(isResourceRecord)).to.be.true
       expect(packet.authorities.every(isResourceRecord)).to.be.true
     }
 
-    function generateTestFn(file, runTests) {
+    function generateTestFn(file: string, runTests: (packet: Packet) => void) {
       return () => {
         const data = fs.readFileSync(packetDir + '/' + file)
         const packet = new Packet(data)
@@ -117,81 +117,81 @@ describe('Packet', () => {
       }
     }
 
-    function test(file, runTests) {
+    function test(file: string, runTests: (packet: Packet) => void) {
       return it(file, generateTestFn(file, runTests))
     }
 
-    test.only = function (file, runTests) {
+    test.only = function (file: string, runTests: (packet: Packet) => void) {
       return it.only(file, generateTestFn(file, runTests))
     }
 
     describe('should parse uncompressed packetDir', () => {
-      test('service probe.uncompressed.bin', function (packet) {
+      test('service probe.uncompressed.bin', function (packet: Packet) {
         expect(packet.isProbe()).to.be.true
         expect(packet.questions).to.have.lengthOf(1)
         expect(packet.authorities).to.have.lengthOf(1)
       })
 
-      test('service announcement.uncompressed.bin', function (packet) {
+      test('service announcement.uncompressed.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(4)
         expect(packet.additionals).to.have.lengthOf(4)
       })
 
-      test('service goodbye.uncompressed.bin', function (packet) {
+      test('service goodbye.uncompressed.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(1)
       })
 
-      test('service announcement with large TXT.uncompressed.bin', function (packet) {
+      test('service announcement with large TXT.uncompressed.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(4)
         expect(packet.additionals).to.have.lengthOf(4)
       })
 
-      test('enumerate query.uncompressed.bin', function (packet) {
+      test('enumerate query.uncompressed.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(5)
       })
 
-      test('query with known answer.uncompressed.bin', function (packet) {
+      test('query with known answer.uncompressed.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(1)
         expect(packet.answers).to.have.lengthOf(1)
       })
 
-      test('oddly repeated questions.uncompressed.bin', function (packet) {
+      test('oddly repeated questions.uncompressed.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(4)
         expect(packet.answers).to.have.lengthOf(1)
       })
 
-      test('query with lots of known answers.uncompressed.bin', function (packet) {
+      test('query with lots of known answers.uncompressed.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(1)
         expect(packet.answers).to.have.lengthOf(9)
       })
 
-      test('multiple queries, known answer, opt.uncompressed.bin', function (packet) {
+      test('multiple queries, known answer, opt.uncompressed.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(8)
         expect(packet.answers).to.have.lengthOf(1)
         expect(packet.additionals).to.have.lengthOf(1)
       })
 
-      test('answer with HINFO.uncompressed.bin', function (packet) {
+      test('answer with HINFO.uncompressed.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(1)
         expect(packet.additionals).to.have.lengthOf(1)
       })
 
-      test('multiple announce with OPT.uncompressed.bin', function (packet) {
+      test('multiple announce with OPT.uncompressed.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(8)
         expect(packet.additionals).to.have.lengthOf(5)
       })
 
-      test('chromecast probe.uncompressed.bin', function (packet) {
+      test('chromecast probe.uncompressed.bin', function (packet: Packet) {
         expect(packet.isProbe()).to.be.true
         expect(packet.questions).to.have.lengthOf(2)
         expect(packet.authorities).to.have.lengthOf(3)
@@ -199,72 +199,72 @@ describe('Packet', () => {
     })
 
     describe('should parse compressed packetDir', () => {
-      test('service probe.bin', function (packet) {
+      test('service probe.bin', function (packet: Packet) {
         expect(packet.isProbe()).to.be.true
         expect(packet.questions).to.have.lengthOf(1)
         expect(packet.authorities).to.have.lengthOf(1)
       })
 
-      test('service announcement.bin', function (packet) {
+      test('service announcement.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(4)
         expect(packet.additionals).to.have.lengthOf(4)
       })
 
-      test('service goodbye.bin', function (packet) {
+      test('service goodbye.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(1)
       })
 
-      test('service announcement with large TXT.bin', function (packet) {
+      test('service announcement with large TXT.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(4)
         expect(packet.additionals).to.have.lengthOf(4)
       })
 
-      test('enumerate query.bin', function (packet) {
+      test('enumerate query.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(5)
       })
 
-      test('query with known answer.bin', function (packet) {
+      test('query with known answer.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(1)
         expect(packet.answers).to.have.lengthOf(1)
       })
 
-      test('oddly repeated questions.bin', function (packet) {
+      test('oddly repeated questions.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(4)
         expect(packet.answers).to.have.lengthOf(1)
       })
 
-      test('query with lots of known answers.bin', function (packet) {
+      test('query with lots of known answers.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(1)
         expect(packet.answers).to.have.lengthOf(9)
       })
 
-      test('multiple queries, known answer, opt.bin', function (packet) {
+      test('multiple queries, known answer, opt.bin', function (packet: Packet) {
         expect(packet.isQuery()).to.be.true
         expect(packet.questions).to.have.lengthOf(8)
         expect(packet.answers).to.have.lengthOf(1)
         expect(packet.additionals).to.have.lengthOf(1)
       })
 
-      test('answer with HINFO.bin', function (packet) {
+      test('answer with HINFO.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(1)
         expect(packet.additionals).to.have.lengthOf(1)
       })
 
-      test('multiple announce with OPT.bin', function (packet) {
+      test('multiple announce with OPT.bin', function (packet: Packet) {
         expect(packet.isAnswer()).to.be.true
         expect(packet.answers).to.have.lengthOf(8)
         expect(packet.additionals).to.have.lengthOf(5)
       })
 
-      test('chromecast probe.bin', function (packet) {
+      test('chromecast probe.bin', function (packet: Packet) {
         expect(packet.isProbe()).to.be.true
         expect(packet.questions).to.have.lengthOf(2)
         expect(packet.authorities).to.have.lengthOf(3)
@@ -341,8 +341,8 @@ describe('Packet', () => {
       const B = new QueryRecord({ name: 'D' })
 
       const unknownPacket = new Packet()
-      unknownPacket.setAnswers([A, B])
-      unknownPacket.setAuthorities([A, B])
+      unknownPacket.setAnswers(<any[]>[A, B])
+      unknownPacket.setAuthorities(<any[]>[A, B])
 
       const [one, two] = unknownPacket.split()
 
@@ -364,15 +364,15 @@ describe('Packet', () => {
     packet_2.setAnswers([C, D])
 
     const packet_3 = new Packet()
-    packet_3.setAnswers([A, B])
+    packet_3.setAnswers(<any[]>[A, B])
     packet_3.setAdditionals([C])
 
     const packet_4 = new Packet() // <-- same, but diff object
-    packet_4.setAnswers([A, B])
+    packet_4.setAnswers(<any[]>[A, B])
     packet_4.setAdditionals([C])
 
     const packet_5 = new Packet()
-    packet_5.setAnswers([A, A, B]) // <-- repeats
+    packet_5.setAnswers(<any[]>[A, A, B]) // <-- repeats
     packet_5.setAdditionals([C])
 
     const packet_6 = new Packet() // <-- empty

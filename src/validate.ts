@@ -1,14 +1,14 @@
 import { ValidationError } from './ValidationError.js'
 
-function isNumeric(value) {
-  return !Number.isNaN(parseFloat(value)) && Number.isFinite(value)
+function isNumeric(value: unknown) {
+  return !Number.isNaN(parseFloat(value as string)) && Number.isFinite(value)
 }
 
 /**
  * Validates a transport protocol, throws err on invalid input
  * @param {string} str
  */
-export function protocol(str) {
+export function protocol(str: unknown) {
   if (typeof str !== 'string') {
     throw new ValidationError(`Protocol must be a string, got ${typeof str}`)
   }
@@ -22,7 +22,7 @@ export function protocol(str) {
  * Validates a service name, throws err on invalid input
  * @param {string} str
  */
-export function serviceName(str) {
+export function serviceName(str: unknown) {
   if (typeof str !== 'string') {
     throw new ValidationError(`Service name must be a string, got ${typeof str}`)
   }
@@ -88,9 +88,9 @@ export function label(str: string, name = 'label') {
  *
  * @param {number} num
  */
-export function port(num) {
-  if (!Number.isInteger(num) || num <= 0 || num > 0xffff) {
-    throw new ValidationError('Port must be an integer between 0 and 65535, got %s', num)
+export function port(num: unknown) {
+  if (typeof num !== 'number' || !Number.isInteger(num) || num <= 0 || num > 0xffff) {
+    throw new ValidationError(`Port must be an integer between 0 and 65535, got ${String(num)}`)
   }
 }
 
@@ -105,17 +105,18 @@ export function port(num) {
  *
  * @param {object} obj
  */
-export function txt(obj) {
+export function txt(obj: unknown) {
   let sizeTotal = 0
-  const keys = new Set()
+  const keys = new Set<string>()
 
   if (typeof obj !== 'object') {
     throw new ValidationError('TXT must be an object')
   }
 
   // validate each key value pair
-  Object.keys(obj).forEach((key) => {
-    const value = obj[key]
+  const record = obj as Record<string, unknown>
+  Object.keys(record).forEach((key) => {
+    const value = record[key]
     let size = Buffer.byteLength(key)
 
     // keys
@@ -151,7 +152,7 @@ export function txt(obj) {
 
     // size limits
     if (typeof value !== 'boolean') {
-      size += Buffer.isBuffer(value) ? value.length : Buffer.byteLength(value.toString())
+      size += Buffer.isBuffer(value) ? value.length : Buffer.byteLength(String(value))
 
       // add 1 for the '=' in 'key=value'
       // add 1 for the length byte to be written before 'key=value'

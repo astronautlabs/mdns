@@ -24,7 +24,7 @@ import {
 describe('ResourceRecord', function () {
   const packetDir = path.resolve(import.meta.dirname, './../test-data/records/')
 
-  function getFile(file) {
+  function getFile(file: string) {
     const buffer = fs.readFileSync(packetDir + '/' + file)
     return new BufferWrapper(buffer)
   }
@@ -41,7 +41,7 @@ describe('ResourceRecord', function () {
         const record = new ARecord({
           name: 'test.local.',
           address: '1.1.1.1',
-          additionals: ['fake record']
+          additionals: ['fake record' as any]
         })
 
         expect(record).to.be.instanceof(ResourceRecord)
@@ -251,7 +251,7 @@ describe('ResourceRecord', function () {
     })
 
     describe('#_readRData', function () {
-      function makeTXT(data) {
+      function makeTXT(data: string) {
         const wrapper = new BufferWrapper()
         wrapper.writeFQDN('Test.')
         wrapper.writeUInt16BE(RType.TXT)

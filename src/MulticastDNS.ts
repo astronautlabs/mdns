@@ -36,7 +36,7 @@ export class MulticastDNS {
     recordType: keyof typeof RType | number,
     options: ResolverOptions = {}
   ): Promise<Answer<T>> {
-    let qtype: number
+    let qtype = 0
 
     if (typeof name !== 'string') {
       throw new ValidationError(`Name must be a string, got ${typeof name}`)
@@ -46,7 +46,7 @@ export class MulticastDNS {
       throw new ValidationError("Name can't be empty")
     }
 
-    if (typeof recordType === 'string') qtype = RType[recordType.toUpperCase()]
+    if (typeof recordType === 'string') qtype = RType[<keyof typeof RType>recordType.toUpperCase()]
     if (Number.isInteger(recordType)) qtype = <number>recordType
 
     if (!qtype || qtype <= 0 || qtype > 0xffff) {
@@ -91,7 +91,7 @@ export class MulticastDNS {
   /**
    * Query mDNS for the given hostname looking for a TXT (text) record.
    */
-  static async TXT(name, opts?) {
+  static async TXT(name: string, opts?: ResolverOptions) {
     const { txt, txtRaw } = (await this.query<TXTRecord>(name, 'TXT', opts)).answer
     return { txt, txtRaw }
   }
@@ -187,7 +187,7 @@ export class MulticastDNS {
     })
   }
 
-  /** @internal */ static createInterface = (name: string) => DisposableInterface.create(name)
+  /** @internal */ static createInterface = (name?: string) => DisposableInterface.create(name)
   /** @internal */ static createQuery = (intf: DisposableInterface, killswitch: EventEmitter) =>
     new Query(intf, killswitch)
   /** @internal */ static createServiceResolver = (name: string, intf: DisposableInterface) =>

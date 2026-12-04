@@ -437,7 +437,7 @@ describe('NetworkInterface', function () {
       const { networkInterface, socket } = harness()
 
       ;(networkInterface as any)._isBound = false
-      networkInterface.send(null, null, callback)
+      networkInterface.send(null as any, undefined, callback)
 
       expect(callback).to.have.been.called
       expect(socket.send).to.not.have.been.called
@@ -446,7 +446,7 @@ describe('NetworkInterface', function () {
     it('should do nothing if packet is empty', function () {
       const { networkInterface, socket } = harness()
 
-      networkInterface.send(new Packet(), null, callback)
+      networkInterface.send(new Packet(), undefined, callback)
 
       expect(callback).to.have.been.called
       expect(socket.send).to.not.have.been.called
@@ -458,7 +458,7 @@ describe('NetworkInterface', function () {
       const packet = new Packet()
       packet.setQuestions([question])
 
-      networkInterface.send(packet, { address: '7.7.7.7' }, callback)
+      networkInterface.send(packet, { address: '7.7.7.7', port: 5353 }, callback)
 
       expect(socket.send).to.not.have.been.called
     })
@@ -485,7 +485,7 @@ describe('NetworkInterface', function () {
       const packet = new Packet()
       packet.setQuestions([question])
 
-      networkInterface.send(packet, { address: '::1' }, callback)
+      networkInterface.send(packet, { address: '::1', port: 5353 }, callback)
 
       expect(socket.send).to.not.have.been.called
     })
@@ -496,7 +496,7 @@ describe('NetworkInterface', function () {
       const packet = new Packet()
       packet.setQuestions([question])
 
-      networkInterface.send(packet, null, callback)
+      networkInterface.send(packet, undefined, callback)
 
       const callArgs = socket.send.firstCall.args as any[]
       expect(callArgs[3]).to.equal(5353)
@@ -510,7 +510,7 @@ describe('NetworkInterface', function () {
       packet.setAnswers([answer])
       packet.setResponseBit()
 
-      networkInterface.send(packet, null, callback)
+      networkInterface.send(packet, undefined, callback)
 
       expect(networkInterface.hasRecentlySent(answer)).to.be.true
     })
@@ -518,8 +518,7 @@ describe('NetworkInterface', function () {
     it('should split packet and resend on EMSGSIZE', () => {
       const { networkInterface, socket } = harness()
 
-      const err = new Error()
-      err['code'] = 'EMSGSIZE'
+      const err = Object.assign(new Error(), { code: 'EMSGSIZE' })
 
       socket.send.onFirstCall().yields(err)
 

@@ -14,7 +14,8 @@ import { ServiceResolver } from './ServiceResolver.js'
 import { Responder } from './Responder.js'
 
 // adds reset method that resets all of the instances stubbed methods
-function addResetHistory(stub) {
+// sinon stubs get methods added to them, so they are typed loosely here
+function addResetHistory(stub: any) {
   stub.resetHistory = function () {
     _(stub).forOwn((value, key) => {
       if (stub[key] && typeof stub[key].resetHistory === 'function') {
@@ -24,13 +25,13 @@ function addResetHistory(stub) {
   }
 }
 
-function addProps(stub, props) {
+function addProps(stub: any, props?: object) {
   _.each(props, (value, key) => {
     stub[key] = value
   })
 }
 
-function addEventEmitter(stub) {
+function addEventEmitter(stub: any) {
   // dirty prototype rejig
   _.forIn(EventEmitter.prototype, (value, key) => {
     stub[key] = value
@@ -64,7 +65,7 @@ function addEventEmitter(stub) {
  * Stubs:
  */
 
-function EventEmitterStub(props?) {
+function EventEmitterStub(props?: object) {
   const stub = sinon.createStubInstance(EventEmitter)
   addResetHistory(stub)
   addProps(stub, props)
@@ -80,7 +81,7 @@ function EventEmitterStub(props?) {
   return stub
 }
 
-function ExpRecCollectionStub(props?) {
+function ExpRecCollectionStub(props?: object) {
   const stub = sinon.createStubInstance(ExpiringRecordCollection)
   addResetHistory(stub)
   addProps(stub, props)

@@ -7,6 +7,8 @@ import { Mutex } from './Mutex.js'
 
 import * as misc from './misc.js'
 import { Platform } from './Platform.js'
+import { NetworkPort } from './NetworkPort.js'
+import { ResourceRecord } from './ResourceRecord.js'
 
 const MDNS_PORT = 5353
 const MDNS_ADDRESS = { IPv4: '224.0.0.251', IPv6: 'FF02::FB' }
@@ -44,15 +46,15 @@ function isLocal(ip: string) {
   )
 }
 
-function isIPv4(ip) {
+function isIPv4(ip: string) {
   return /(?:[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$)/.test(ip)
 }
 
-function findInterfaceName(address) {
+function findInterfaceName(address: string) {
   const interfaces = Platform.getNetworkInterfaces()
 
   return Object.keys(interfaces).find((name) =>
-    interfaces[name].some((addr) => addr.address === address)
+    interfaces[name]?.some((addr) => addr.address === address)
   )
 }
 
@@ -87,7 +89,7 @@ export class NetworkInterface extends EventEmitter {
   protected _isBound = false
   protected _sockets: dgram.Socket[] = []
   private _mutex = new Mutex()
-  private _multicastAddr: string
+  private _multicastAddr?: string
   cache: ExpiringRecordCollection
   private _history: ExpiringRecordCollection
 
@@ -120,8 +122,8 @@ export class NetworkInterface extends EventEmitter {
     }
 
     // sets multicast send address
-    let name
-    let address
+    let name: string | undefined
+    let address: string | undefined
 
     // arg is an IP address
     if (isIPv4(specific)) {
@@ -134,7 +136,7 @@ export class NetworkInterface extends EventEmitter {
       }
 
       name = specific
-      address = Platform.getNetworkInterfaces()[name].find((a) => a.family === 'IPv4').address
+      address = Platform.getNetworkInterfaces()[name]?.find((a) => a.family === 'IPv4')?.address
     }
 
     if (!name || !address) {
@@ -157,7 +159,7 @@ export class NetworkInterface extends EventEmitter {
 
     return Object.keys(interfaces).find((name) => {
       const addresses = interfaces[name]
-      return addresses.every((address) => address.internal)
+      return addresses?.every((address) => address.internal)
     })
   }
 
@@ -232,8 +234,8 @@ export class NetworkInterface extends EventEmitter {
         if (this._multicastAddr) socket.setMulticastInterface(this._multicastAddr)
 
         // add membership on each unique IPv4 interface address
-        const addresses = []
-          .concat(...Object.values(Platform.getNetworkInterfaces()))
+        const addresses = Object.values(Platform.getNetworkInterfaces())
+          .flatMap((addrs) => addrs ?? [])
           .filter((addr) => addr.family === 'IPv4')
           .map((addr) => addr.address)
 
@@ -311,7 +313,7 @@ export class NetworkInterface extends EventEmitter {
    * Adds records from incoming packet to interface cache. Also flushes records
    * (sets them to expire in 1s) if the cache flush bit is set.
    */
-  _addToCache(packet) {
+  _addToCache(packet: Packet) {
     // [debug]: Adding records to interface (${this._id}) cache
 
     const incomingRecords = [...packet.answers, ...packet.additionals]
@@ -322,7 +324,7 @@ export class NetworkInterface extends EventEmitter {
     })
   }
 
-  hasRecentlySent(record, range = 1) {
+  hasRecentlySent(record: ResourceRecord, range = 1) {
     return this._history.hasAddedWithin(record, range)
   }
 
@@ -331,7 +333,7 @@ export class NetworkInterface extends EventEmitter {
    * If no unicast destination address/port is given the packet is sent to the
    * multicast address/port.
    */
-  send(packet: Packet, destination?, callback?: () => void) {
+  send(packet: Packet, destination?: NetworkPort, callback?: () => void) {
     if (!this._isBound) {
       //console.error(`[debug]: Interface not bound yet, can't send;`);
       callback?.()
@@ -362,7 +364,7 @@ export class NetworkInterface extends EventEmitter {
     this._sockets.forEach((socket) => {
       const family = socket.address().family
       const port = destination ? destination.port : MDNS_PORT
-      const address = destination ? destination.address : MDNS_ADDRESS[family]
+      const address = destination ? destination.address : MDNS_ADDRESS[<'IPv4' | 'IPv6'>family]
 
       // don't try to send to IPv4 on an IPv6 & vice versa
       if (
@@ -386,7 +388,7 @@ export class NetworkInterface extends EventEmitter {
         }
 
         // any other error goes to the handler:
-        if ((err as any).code !== 'EMSGSIZE') {
+        if ((err as NodeJS.ErrnoException).code !== 'EMSGSIZE') {
           this._onError(err)
           return
         }
@@ -435,7 +437,7 @@ export class NetworkInterface extends EventEmitter {
     // [debug]: Done.;
   }
 
-  protected _onError(err) {
+  protected _onError(err: Error) {
     // [debug]: ${this._id} had an error: ${err}\n${err.stack};
 
     this.stop()

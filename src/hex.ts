@@ -1,9 +1,9 @@
 import * as misc from './misc.js'
 
-function chunk(arr, size) {
+function chunk(arr: Buffer, size: number): Buffer[] {
   let i = 0
   let j = 0
-  const chunked = new Array(Math.ceil(arr.length / size))
+  const chunked = new Array<Buffer>(Math.ceil(arr.length / size))
 
   while (i < arr.length) {
     chunked[j++] = arr.slice(i, (i += size))
@@ -25,7 +25,7 @@ function chunk(arr, size) {
  * @param  {Buffer} buffer
  * @return {string}
  */
-export function view(buffer) {
+export function view(buffer: Buffer) {
   // chunk buffer into lines of 16 octets each, like:
   // [
   //  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
@@ -41,8 +41,8 @@ export function view(buffer) {
   // turn each line into a str representation and join with newline
   return lines
     .map((octets) => {
-      const hexChars = []
-      const asciiChars = []
+      const hexChars: string[] = []
+      const asciiChars: string[] = []
 
       // byte by byte marking pointers and ascii chars as they appear
       octets.forEach((octet) => {

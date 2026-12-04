@@ -59,10 +59,10 @@ export class Query extends EventEmitter {
     sleep.on('wake', (this._onWakeHandler = () => this._restart()))
   }
 
-  private _onErrorHandler
-  private _onStopHandler
-  private _onExpiredHandler
-  private _onWakeHandler
+  private _onErrorHandler: () => void
+  private _onStopHandler: () => void
+  private _onExpiredHandler: (record: ResourceRecord) => void
+  private _onWakeHandler: () => void
 
   private _id = uniqueId() // id only used for figuring out logs
   private _intf: NetworkInterface
@@ -75,21 +75,21 @@ export class Query extends EventEmitter {
   private _ignoreCache = false
   private _isContinuous = true
   private _next = ONE_SECOND
-  private _timeoutDelay: NodeJS.Timeout = null
+  private _timeoutDelay = 0
   private _timers = new TimerContainer() // repeated queries increasing by a factor of 2, starting at 1s apart
-  private _queuedPacket: Packet = null
+  private _queuedPacket = new Packet()
 
-  setTimeout(timeout) {
+  setTimeout(timeout: number) {
     this._timeoutDelay = timeout
     return this
   }
 
-  continuous(bool) {
+  continuous(bool: boolean) {
     this._isContinuous = !!bool
     return this
   }
 
-  ignoreCache(bool) {
+  ignoreCache(bool: boolean) {
     this._ignoreCache = !!bool
     return this
   }
@@ -158,8 +158,8 @@ export class Query extends EventEmitter {
     return this
   }
 
-  private _onAnswerHandler
-  private _onQueryHandler
+  private _onAnswerHandler?: (packet: Packet) => void
+  private _onQueryHandler?: (packet: Packet) => void
 
   /**
    * Stops the query. Has to remove any timers that might exist because of this
@@ -335,7 +335,7 @@ export class Query extends EventEmitter {
    *
    * @param {Packet} packet - the incoming query packet
    */
-  private _onQuery(packet) {
+  private _onQuery(packet: Packet) {
     if (this._isStopped) return
 
     // Make sure we don't suppress ourselves by acting on our own

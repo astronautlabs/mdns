@@ -61,7 +61,10 @@ export class Browser extends EventEmitter {
    * @param {ServiceType|Object|String|Array} type - the service to browse
    * @param {Object} [options]
    */
-  constructor(type, options: BrowserOptions = {}) {
+  constructor(
+    type: ConstructorParameters<typeof ServiceType>[0] | ServiceType,
+    options: BrowserOptions = {}
+  ) {
     super()
 
     // convert argument ServiceType to validate it (might throw)
@@ -81,8 +84,8 @@ export class Browser extends EventEmitter {
     this._subtype = serviceType.subtypes[0]
     this._isWildcard = serviceType.isEnumerator
     this._domain = options.tld || 'local.'
-    this._maintain = 'maintain' in options ? options.maintain : true
-    this._resolve = 'resolve' in options ? options.resolve : true
+    this._maintain = options.maintain ?? true
+    this._resolve = options.resolve ?? true
     this._interface = this.resolveNetworkInterface(options.interface)
     this._state = STATE.STOPPED
 
@@ -143,7 +146,7 @@ export class Browser extends EventEmitter {
     this._state = STATE.STARTED
 
     // listen for fatal errors on interface
-    this._interface.once('error', (this._onErrorHandler = (err) => this._onError(err)))
+    this._interface.once('error', (this._onErrorHandler = (err: Error) => this._onError(err)))
 
     this._interface
       .bind()
@@ -210,13 +213,13 @@ export class Browser extends EventEmitter {
       .map((resolver) => resolver.service())
   }
 
-  private _onErrorHandler: (err: Error) => void
+  private _onErrorHandler?: (err: Error) => void
 
   /**
    * Error handler
    * @emits 'error'
    */
-  private _onError(err) {
+  private _onError(err: Error) {
     // [debug]: Error on "${this._id}", shutting down. Got: \n${err};
 
     this.stop()
@@ -253,7 +256,7 @@ export class Browser extends EventEmitter {
    * @emits 'serviceUp' with new service types
    * @param {ResourceRecord} answer
    */
-  private _addServiceType(answer) {
+  private _addServiceType(answer: PTRRecord) {
     const name = answer.PTRDName
 
     if (this._state === STATE.STOPPED) return // debug.v('Already stopped, ignoring');
@@ -265,9 +268,12 @@ export class Browser extends EventEmitter {
     const { service: rawService, protocol } = misc.parse(name)
 
     // remove any leading underscores for users
-    const service = rawService.replace(/^_/, '')
+    const service = (rawService ?? '').replace(/^_/, '')
 
-    const serviceType = { name: service, protocol: <'tcp' | 'udp'>protocol.replace(/^_/, '') }
+    const serviceType = {
+      name: service,
+      protocol: <'tcp' | 'udp'>(protocol ?? '').replace(/^_/, '')
+    }
 
     this._serviceTypes[name] = serviceType
     this.emit('serviceUp', serviceType)

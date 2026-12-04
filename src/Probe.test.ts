@@ -4,7 +4,14 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 
 import { Packet } from './Packet.js'
-import { AAAARecord, ARecord, NSECRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import {
+  AAAARecord,
+  ARecord,
+  NSECRecord,
+  ResourceRecord,
+  SRVRecord,
+  TXTRecord
+} from './ResourceRecord.js'
 import { Probe } from './Probe.js'
 
 import * as Fake from './test-mocks.js'
@@ -259,9 +266,9 @@ describe('Probe', function () {
       sinon.stub(probe, '_recordsHaveConflict')
 
       // fake records w/ easy rrtypes
-      const A1 = { name: 'A', rrtype: 1, hash: 'A1' }
-      const A2 = { name: 'A', rrtype: 2, hash: 'A2' }
-      const A3 = { name: 'A', rrtype: 3, hash: 'A3' }
+      const A1 = <ResourceRecord>(<unknown>{ name: 'A', rrtype: 1, hash: 'A1' })
+      const A2 = <ResourceRecord>(<unknown>{ name: 'A', rrtype: 2, hash: 'A2' })
+      const A3 = <ResourceRecord>(<unknown>{ name: 'A', rrtype: 3, hash: 'A3' })
 
       const incomingPacket = new Packet()
       incomingPacket.setAuthorities([A1, A3, A2]) // <-- order

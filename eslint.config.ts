@@ -9,8 +9,6 @@ export default defineConfig(
   eslintPluginPrettier,
   {
     rules: {
-      // The code is not strict TypeScript yet; turned on once it is.
-      '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }
@@ -18,10 +16,12 @@ export default defineConfig(
     }
   },
   {
-    files: ['src/**/*.test.ts'],
+    files: ['src/**/*.test.ts', 'src/test-mocks.ts'],
     rules: {
       // chai assertions such as `expect(x).to.be.true` are property reads.
-      '@typescript-eslint/no-unused-expressions': 'off'
+      '@typescript-eslint/no-unused-expressions': 'off',
+      // tests feed invalid input on purpose and reach into sinon stubs
+      '@typescript-eslint/no-explicit-any': 'off'
     }
   },
   {

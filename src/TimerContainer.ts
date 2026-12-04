@@ -1,5 +1,11 @@
 let counter = 0
-const uniqueId = () => ++counter
+const uniqueId = () => String(++counter)
+
+type TimerArgs = [fn: () => void, delay: number] | [id: string, fn: () => void, delay: number]
+
+function withId(args: TimerArgs): [string, () => void, number] {
+  return args.length === 3 ? args : [uniqueId(), ...args]
+}
 
 /**
  * TimerContainer is a convenience wrapper for setting/clearing timers
@@ -42,17 +48,17 @@ export class TimerContainer {
    * Optional context. If used timer functions will be applied with it.
    * @param {object} [context]
    */
-  constructor(context?) {
+  constructor(context?: unknown) {
     this._context = context
     this._timers = {}
     this._lazyTimers = {}
   }
 
-  private _context
+  private _context: unknown
   private _timers: Record<string, NodeJS.Timeout>
   private _lazyTimers: Record<string, NodeJS.Timeout>
 
-  has(id) {
+  has(id: string) {
     return Object.hasOwn(this._timers, id) || Object.hasOwn(this._lazyTimers, id)
   }
 
@@ -67,10 +73,8 @@ export class TimerContainer {
    * @param {function} fn
    * @param {number}   delay
    */
-  set(...args) {
-    const delay = args.pop()
-    const fn = args.pop()
-    const id = args.length ? args.pop() : uniqueId()
+  set(...args: TimerArgs) {
+    const [id, fn, delay] = withId(args)
 
     // clear previous duplicates
     if (this._timers[id]) this.clear(id)
@@ -91,10 +95,8 @@ export class TimerContainer {
    * @param {function} fn
    * @param {number}   delay
    */
-  setLazy(...args) {
-    const delay = args.pop()
-    const fn = args.pop()
-    const id = args.length ? args.pop() : uniqueId()
+  setLazy(...args: TimerArgs) {
+    const [id, fn, delay] = withId(args)
 
     // expect timer to fire after delay +- 5s fudge factor
     // only fire fn if the timer is firing when it was expected to (not after
@@ -120,6 +122,7 @@ export class TimerContainer {
     if (!id) {
       Object.keys(this._timers).forEach((timer) => this.clear(timer))
       Object.keys(this._lazyTimers).forEach((timer) => this.clear(timer))
+      return
     }
 
     if (Object.hasOwn(this._timers, id)) {

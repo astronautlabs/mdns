@@ -157,7 +157,7 @@ describe('Responder', () => {
       sinon.stub(responder, 'handle')
 
       responder.updateEach(RType.SRV, (record) => {
-        record.target = 'new.target'
+        ;(<SRVRecord>record).target = 'new.target'
       })
 
       expect(srv.target).to.equal('new.target')
@@ -283,7 +283,7 @@ describe('Responder', () => {
       withDone((done) => {
         const { responder, probe } = harness(records, bridgeable)
 
-        function onSuccess(wasCompletedEarly) {
+        function onSuccess(wasCompletedEarly: boolean) {
           expect(wasCompletedEarly).to.be.true
           done()
         }
@@ -813,7 +813,7 @@ describe('Responder', () => {
       expect(probe.start).to.have.been.calledOnce
 
       responder.updateEach(RType.SRV, (record) => {
-        record.target = 'Updated.local.'
+        ;(<SRVRecord>record).target = 'Updated.local.'
       })
 
       expect(probe.start).to.have.been.calledTwice

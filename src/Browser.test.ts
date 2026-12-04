@@ -390,7 +390,7 @@ describe('Browser', function () {
       'should emit services when they are resolved/change/down',
       withDone((done) => {
         const { browser, resolver, query } = harness('_http._tcp')
-        let obj
+        let obj: Service | undefined
 
         resolver.service.returns({})
         browser

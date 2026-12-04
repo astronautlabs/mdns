@@ -48,7 +48,7 @@ export interface AdvertisementOptions {
    * Optional TXT record key/value pairs to include with the service advertisement. These can
    * be used to provide short metadata values that other clients can read and act on.
    */
-  txt?: Record<any, any>
+  txt?: misc.TXTData
 
   /**
    * Define zero or more subtypes for this advertisement. Subtypes are used to differentiate the
@@ -98,7 +98,11 @@ export class Advertisement extends EventEmitter {
    * @param options The options to use for the advertisement. Of particular note is the the `interface`
    *                option which should be used if your service is not listening on all interfaces.
    */
-  constructor(type: string | any, port: number, options: AdvertisementOptions = {}) {
+  constructor(
+    type: ConstructorParameters<typeof ServiceType>[0] | ServiceType,
+    port: number,
+    options: AdvertisementOptions = {}
+  ) {
     super()
 
     // convert argument ServiceType to validate it (might throw)
@@ -223,12 +227,12 @@ export class Advertisement extends EventEmitter {
   private _state: 'started' | 'stopped'
   private _hostTTL = 120
   private _serviceTTL = 120
-  private _txt: Record<any, any>
+  private _txt: misc.TXTData
   private _id: string
   private _interface: NetworkInterface
-  private _hostnameResponder: Responder = null
-  private _serviceResponder: Responder = null
-  private _defaultAddresses: Address[] = null
+  private _hostnameResponder: Responder | null = null
+  private _serviceResponder: Responder | null = null
+  private _defaultAddresses: Address[] = []
 
   /**
    * Starts advertisement
@@ -250,7 +254,7 @@ export class Advertisement extends EventEmitter {
    * @param {Function} [callback]
    * @return {this}
    */
-  start(callback?: (err: Error, state: 'started' | 'stopped') => void) {
+  start(callback?: (err: Error | undefined, state: 'started' | 'stopped') => void) {
     if (this._state === STATE.STARTED) {
       //console.log(`[debug]: Advertisement already started!`);
       return this
@@ -273,7 +277,7 @@ export class Advertisement extends EventEmitter {
       .catch((err) => this._onError(err))
       .then((err) => {
         if (callback) {
-          return callback(err, this._state)
+          return callback(err || undefined, this._state)
         }
       })
 
@@ -341,7 +345,7 @@ export class Advertisement extends EventEmitter {
    * Replaces the advertisement's TXT record with the given key/pair values.
    * @param values The key/value pairs to use
    */
-  updateTXT(values: Record<string, boolean | string | number>) {
+  updateTXT(values: misc.TXTData) {
     // validates txt first, will throw validation errors on bad input
     validate.txt(values)
 
@@ -355,20 +359,20 @@ export class Advertisement extends EventEmitter {
     // make sure responder handles network requests in event loop before updating
     // (otherwise could have unintended record conflicts)
     setImmediate(() => {
-      this._serviceResponder.updateEach(RType.TXT, (record) => {
-        record.txtRaw = misc.makeRawTXT(values)
-        record.txt = misc.makeReadableTXT(values)
+      this._serviceResponder?.updateEach(RType.TXT, (record) => {
+        ;(<TXTRecord>record).txtRaw = misc.makeRawTXT(values)
+        ;(<TXTRecord>record).txt = misc.makeReadableTXT(values)
       })
     })
   }
 
-  private _onErrorHandler: (err: Error) => void
+  private _onErrorHandler?: (err: Error) => void
 
   /**
    * Error handler. Does immediate shutdown without goodbyes.
    * @emits 'error'
    */
-  private _onError(err) {
+  private _onError(err: Error) {
     //console.log(`Error on "${this._id}", shutting down. Got: \n${err}`);
     //console.log(`[debug]: Error on "${this._id}", shutting down. Got: \n${err}`);
 
@@ -377,7 +381,7 @@ export class Advertisement extends EventEmitter {
     return err
   }
 
-  private _restartHandler: () => void
+  private _restartHandler?: () => void
   private _restart() {
     if (this._state !== STATE.STARTED) {
       //console.log(`[debug]: Not yet started, skipping`);
@@ -414,32 +418,35 @@ export class Advertisement extends EventEmitter {
       queryPacket.setQuestions([question])
 
       // try to listen for our own query
+      let handler: (packet: Packet) => void
 
       this._interface.on(
         'query',
-        (this._queryHandler = (packet) => {
-          //console.log(`[debug]: While finding default route: Received query`);
+        (this._queryHandler = handler =
+          (packet: Packet) => {
+            //console.log(`[debug]: While finding default route: Received query`);
 
-          if (packet.isLocal() && packet.equals(queryPacket)) {
-            this._defaultAddresses = Object.values(Platform.getNetworkInterfaces()).find((intf) =>
-              intf.some(({ address }) => address === packet.origin.address)
-            )
+            if (packet.isLocal() && packet.equals(queryPacket)) {
+              const defaultAddresses = Object.values(Platform.getNetworkInterfaces()).find((intf) =>
+                intf?.some(({ address }) => address === packet.origin.address)
+              )
 
-            if (this._defaultAddresses) {
-              this._interface.off('query', this._queryHandler)
-              //console.log(`[debug]: Found default route`);
-              resolve()
-              clearTimeout(timeout)
+              if (defaultAddresses) {
+                this._defaultAddresses = defaultAddresses
+                this._interface.off('query', handler)
+                //console.log(`[debug]: Found default route`);
+                resolve()
+                clearTimeout(timeout)
+              }
             }
-          }
-        })
+          })
       )
 
       this._interface.send(queryPacket)
     })
   }
 
-  private _queryHandler: (packet: Packet) => void
+  private _queryHandler?: (packet: Packet) => void
 
   /**
    * Advertise the same hostname
@@ -457,7 +464,7 @@ export class Advertisement extends EventEmitter {
   private _advertiseHostname() {
     const interfaces = Object.values(Platform.getNetworkInterfaces())
     const records = this._makeAddressRecords(this._defaultAddresses)
-    const bridgeable = [].concat(...interfaces.map((i) => this._makeAddressRecords(i)))
+    const bridgeable = interfaces.flatMap((i) => this._makeAddressRecords(i ?? []))
 
     //console.log(`Advertising hostname...`);
     return new Promise<void>((resolve, reject) => {
@@ -498,7 +505,7 @@ export class Advertisement extends EventEmitter {
    *
    * @param {String} hostname - the new current hostname
    */
-  private _onHostRename(hostname) {
+  private _onHostRename(hostname: string) {
     //console.log(`[debug]: Hostname renamed to "${hostname}" on interface records`);
 
     const target = misc.fqdn(hostname, this._tld)
@@ -506,7 +513,7 @@ export class Advertisement extends EventEmitter {
 
     if (this._serviceResponder) {
       this._serviceResponder.updateEach(RType.SRV, (record) => {
-        record.target = target
+        ;(<SRVRecord>record).target = target
       })
     }
 
@@ -526,7 +533,9 @@ export class Advertisement extends EventEmitter {
    * @emits 'instanceRenamed' when the service instance is renamed
    */
   private _advertiseService() {
-    const records = this._makeServiceRecords()
+    if (!this._hostnameResponder) throw new Error(`Hostname of "${this._id}" is not advertised`)
+
+    const records = this._makeServiceRecords(this._hostnameResponder)
     //console.log(`Advertising service:`);
     //console.dir(records);
 
@@ -610,9 +619,9 @@ export class Advertisement extends EventEmitter {
    *
    * @return {ResourceRecords[]}
    */
-  private _makeServiceRecords() {
+  private _makeServiceRecords(hostnameResponder: Responder) {
     const records = []
-    const interfaceRecords = this._hostnameResponder.getRecords()
+    const interfaceRecords = hostnameResponder.getRecords()
 
     // enumerator  : "_services._dns-sd._udp.local."
     // registration: "_http._tcp.local."

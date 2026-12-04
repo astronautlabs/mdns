@@ -43,13 +43,13 @@ export class Packet {
    * @param  {Buffer} [buffer] - optional buffer to parse
    * @param  {Object} [origin] - optional msg info
    */
-  constructor(buffer?: Buffer, origin: Record<string, any> = {}) {
+  constructor(buffer?: Buffer, origin: Partial<NetworkPort> = {}) {
     this.authorities = []
     this.additionals = []
 
     this.origin = {
-      address: origin.address,
-      port: origin.port
+      address: origin.address ?? '',
+      port: origin.port ?? 0
     }
 
     // wrap parse in try/catch because it could throw
@@ -123,7 +123,7 @@ export class Packet {
    * For mDNS, RD, RA, Z, AD and CD MUST be zero on transmission, and MUST be ignored
    * on reception. Responses with OPCODEs or RCODEs =/= 0 should be silently ignored.
    */
-  parseHeader(wrapper) {
+  parseHeader(wrapper: BufferWrapper) {
     const id = wrapper.readUInt16BE()
     const flags = wrapper.readUInt16BE()
     return <PacketHeader>{
@@ -147,7 +147,7 @@ export class Packet {
 
   toBuffer() {
     const wrapper = new BufferWrapper()
-    const writeRecord = (record) => record.writeTo(wrapper)
+    const writeRecord = (record: QueryRecord | ResourceRecord) => record.writeTo(wrapper)
 
     this.writeHeader(wrapper)
 
@@ -159,7 +159,7 @@ export class Packet {
     return wrapper.unwrap()
   }
 
-  writeHeader(wrapper) {
+  writeHeader(wrapper: BufferWrapper) {
     const flags =
       0 +
       (this.header.QR << 15) +
@@ -182,28 +182,28 @@ export class Packet {
     wrapper.writeUInt16BE(this.additionals.length) // ARCount
   }
 
-  setQuestions(questions) {
+  setQuestions(questions: QueryRecord[]) {
     this.questions = questions
     this.header.QDCount = this.questions.length
 
     return this
   }
 
-  setAnswers(answers) {
+  setAnswers(answers: ResourceRecord[]) {
     this.answers = answers
     this.header.ANCount = this.answers.length
 
     return this
   }
 
-  setAuthorities(authorities) {
+  setAuthorities(authorities: ResourceRecord[]) {
     this.authorities = authorities
     this.header.NSCount = this.authorities.length
 
     return this
   }
 
-  setAdditionals(additionals) {
+  setAdditionals(additionals: ResourceRecord[]) {
     this.additionals = additionals
     this.header.ARCount = this.additionals.length
 
@@ -238,9 +238,9 @@ export class Packet {
   isLocal() {
     return (
       !!this.origin.address &&
-      []
-        .concat(...Object.values(Platform.getNetworkInterfaces()))
-        .some(({ address }) => address === this.origin.address)
+      Object.values(Platform.getNetworkInterfaces())
+        .flat()
+        .some((intf) => intf?.address === this.origin.address)
     )
   }
 
@@ -256,7 +256,7 @@ export class Packet {
     return !!this.header.QR
   }
 
-  equals(other) {
+  equals(other: Packet) {
     return (
       misc.equals(this.header, other.header) &&
       new RecordCollection(this.questions).equals(other.questions) &&
@@ -287,8 +287,8 @@ export class Packet {
       one.setAnswers(this.answers.slice(0, Math.ceil(this.answers.length / 2)))
       two.setAnswers(this.answers.slice(Math.ceil(this.answers.length / 2)))
 
-      one.setAdditionals([].concat(...one.answers.map((a) => a.additionals)))
-      two.setAdditionals([].concat(...two.answers.map((a) => a.additionals)))
+      one.setAdditionals(one.answers.flatMap((a) => a.additionals))
+      two.setAdditionals(two.answers.flatMap((a) => a.additionals))
     }
 
     // if it can't split packet, just return empties and hope for the best...
@@ -315,7 +315,7 @@ export class Packet {
     if (this.isProbe()) str += misc.bg(' PROBE ', 'magenta', true) + '\n'
     if (this.isQuery()) str += misc.bg(' QUERY ', 'yellow', true) + '\n'
 
-    const recordGroups = []
+    const recordGroups: [string, string[]][] = []
     const aligned = misc.alignRecords(
       this.questions,
       this.answers,

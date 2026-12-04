@@ -121,7 +121,7 @@ describe('misc', function () {
 
   describe('.alignRecords()', function () {
     it('should return a array of record strings w/ equal columns', function () {
-      function mockRecord(arr) {
+      function mockRecord(arr: string[]) {
         return {
           toParts() {
             return arr

@@ -270,7 +270,7 @@ describe('GoodbyeResponse', () => {
       const goodbye = new GoodbyeResponse(intf, offswitch)
 
       const add = new NSECRecord({ name: 'removed' })
-      const answer = new TXTRecord({ name: 'bye', additionals: add })
+      const answer = new TXTRecord({ name: 'bye', additionals: [add] })
       goodbye.add(answer)
 
       const packet = goodbye._makePacket()

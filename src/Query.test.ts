@@ -184,7 +184,7 @@ describe('Query', () => {
       const query = new Query(networkInterface, offswitch)
 
       const packet = new Packet()
-      packet.setQuestions(['fake'])
+      packet.setQuestions(['fake' as any])
 
       sinon.stub(query as any, '_makePacket')
       sinon.stub(query as any, '_addKnownAnswers').returns(packet)
@@ -231,7 +231,7 @@ describe('Query', () => {
       const query = new Query(networkInterface, offswitch)
 
       const packet = new Packet()
-      packet.setQuestions(['fake'])
+      packet.setQuestions(['fake' as any])
 
       sinon.stub(query as any, '_makePacket')
       sinon.stub(query as any, '_addKnownAnswers').returns(packet)

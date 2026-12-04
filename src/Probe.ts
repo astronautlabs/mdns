@@ -50,11 +50,11 @@ export class Probe extends EventEmitter {
     sleep.on('wake', (this._onWakeHandler = () => this.stop()))
   }
 
-  private _onWakeHandler
-  private _onAnswerHandler
-  private _onProbeHandler
-  private _onErrorHandler
-  private _stopHandler
+  private _onWakeHandler: () => void
+  private _onAnswerHandler: (packet: Packet) => void
+  private _onProbeHandler: (packet: Packet) => void
+  private _onErrorHandler: () => void
+  private _stopHandler: () => void
 
   private _id = uniqueId() // id only used for figuring out logs
   private _interface: NetworkInterface
@@ -70,7 +70,7 @@ export class Probe extends EventEmitter {
    * Add unique records to be probed
    * @param {ResourceRecords|ResourceRecords[]} args
    */
-  add(args) {
+  add(args: ResourceRecord | ResourceRecord[]) {
     const records = Array.isArray(args) ? args : [args]
 
     records.forEach((record) => {
@@ -86,8 +86,10 @@ export class Probe extends EventEmitter {
    * Membership in the set helps let us know if a record is getting bridged from
    * one interface to another.
    */
-  bridgeable(bridgeable) {
-    this._bridgeable = new RecordCollection(bridgeable)
+  bridgeable(bridgeable: RecordCollection<ResourceRecord> | ResourceRecord[]) {
+    this._bridgeable = new RecordCollection(
+      bridgeable instanceof RecordCollection ? bridgeable.toArray() : bridgeable
+    )
     return this
   }
 
@@ -242,7 +244,7 @@ export class Probe extends EventEmitter {
    *
    * @param {Packet} packet - the incoming probe packet
    */
-  _onProbe(packet) {
+  _onProbe(packet: Packet) {
     if (this._isStopped) return
     // [debug]: Checking probe for conflicts (${this._id});
 
@@ -264,10 +266,10 @@ export class Probe extends EventEmitter {
     //  'NAME1': [records],
     //  'NAME2': [records]
     // }
-    const local = {}
-    const incoming = {}
+    const local: Record<string, ResourceRecord[]> = {}
+    const incoming: Record<string, ResourceRecord[]> = {}
 
-    const has = (obj, prop) => Object.prototype.hasOwnProperty.call(obj, prop)
+    const has = (obj: object, prop: string) => Object.prototype.hasOwnProperty.call(obj, prop)
 
     this._authorities.toArray().forEach((r) => {
       const key = r.name.toUpperCase()
@@ -327,11 +329,11 @@ export class Probe extends EventEmitter {
    * @param  {ResourceRecords[]} incomingRecords
    * @return {Boolean}
    */
-  _recordsHaveConflict(records, incomingRecords) {
+  _recordsHaveConflict(records: ResourceRecord[], incomingRecords: ResourceRecord[]) {
     // [debug]: Checking for lexicographic conflicts with other probe:;
 
     let hasConflict = false
-    const pairs = []
+    const pairs: [ResourceRecord | undefined, ResourceRecord | undefined][] = []
 
     for (let i = 0; i < Math.max(records.length, incomingRecords.length); i++) {
       pairs.push([records[i], incomingRecords[i]])

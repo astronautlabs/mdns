@@ -45,7 +45,7 @@ export class ServiceType {
    */
   constructor(input: string | string[] | { name: string; protocol: string; subtypes?: string[] }) {
     if (typeof input === 'string') this._fromString(input)
-    else if (Array.isArray(input)) this._fromArray(<[any, any, ...any]>input)
+    else if (Array.isArray(input)) this._fromArray(input)
     else if (typeof input === 'object') this._fromObj(input)
     else {
       throw new ValidationError(`Argument must be string, obj, or array. got ${typeof input}`)
@@ -57,12 +57,12 @@ export class ServiceType {
   /**
    * Service name for this service descriptor (ie `_http`).
    */
-  name: string = null
+  name = ''
 
   /**
    * Protocol for this service descriptor. Can be `_tcp` or `_udp`.
    */
-  protocol: '_tcp' | '_udp' = null
+  protocol: '_tcp' | '_udp' = '_tcp'
 
   /**
    * Subtypes for this service descriptor. Subtypes are used to differentiate the
@@ -160,7 +160,7 @@ export class ServiceType {
    *          - `_http._tcp`
    *          - `_http._tcp,mysubtype,anothersub`
    */
-  private _fromString(str) {
+  private _fromString(str: string) {
     // trim off weird whitespace and extra trailing commas
     const parts = str
       .replace(/^[ ,]+|[ ,]+$/g, '')
@@ -168,7 +168,7 @@ export class ServiceType {
       .map((s) => s.trim())
 
     this.name = parts[0].split('.').slice(0, -1).join('.')
-    this.protocol = parts[0].split('.').slice(-1)[0]
+    this.protocol = <'_tcp' | '_udp'>parts[0].split('.').slice(-1)[0]
     this.subtypes = parts.slice(1)
   }
 
@@ -178,11 +178,11 @@ export class ServiceType {
    *          - `['_http', '_tcp', ['mysubtype', 'anothersub']]`
    *          - `['_http', '_tcp', 'mysubtype', 'anothersub']`
    */
-  private _fromArray([name, protocol, ...subtypes]) {
+  private _fromArray([name, protocol, ...subtypes]: (string | string[])[]) {
     this._fromObj({
-      name,
-      protocol,
-      subtypes: [].concat(...subtypes)
+      name: <string>name,
+      protocol: <string>protocol,
+      subtypes: subtypes.flat()
     })
   }
 
@@ -197,9 +197,17 @@ export class ServiceType {
    *          }
    *          ```
    */
-  private _fromObj({ name, protocol, subtypes = [] }) {
+  private _fromObj({
+    name,
+    protocol,
+    subtypes = []
+  }: {
+    name: string
+    protocol: string
+    subtypes?: string | string[]
+  }) {
     this.name = name
-    this.protocol = protocol
+    this.protocol = <'_tcp' | '_udp'>protocol
     this.subtypes = Array.isArray(subtypes) ? subtypes : [subtypes]
   }
 

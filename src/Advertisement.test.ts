@@ -139,7 +139,7 @@ describe('Advertisement', () => {
     })
 
     it('should throw on missing/invalid ports', () => {
-      expect(() => harness('_http._tcp', undefined)).to.throw(Error)
+      expect(() => harness('_http._tcp', undefined as any)).to.throw(Error)
       expect(() => harness('_http._tcp', 'Port 1000000' as any)).to.throw(Error)
     })
 
@@ -452,6 +452,7 @@ describe('Advertisement', () => {
       ;(ad as any).createResponder = createResponder
 
       const SRV = new SRVRecord({ name: 'SRV' })
+      ;(ad as any)._hostnameResponder = Fake.Responder()
       sinon.stub(ad as any, '_makeServiceRecords').returns([SRV])
 
       ;(ad as any)._advertiseService()
@@ -467,6 +468,7 @@ describe('Advertisement', () => {
         const createResponder = sinon.mock().returns(responder)
         ;(ad as any).createResponder = createResponder
 
+        ;(ad as any)._hostnameResponder = Fake.Responder()
         sinon.stub(ad as any, '_makeServiceRecords').returns([])
 
         ad.on('active', done)
@@ -481,6 +483,7 @@ describe('Advertisement', () => {
     it('should listen to responder rename event', () => {
       const { ad, responder } = harness('_http._tcp', 1234, { name: 'Instance' })
 
+      ;(ad as any)._hostnameResponder = Fake.Responder()
       sinon.stub(ad as any, '_makeServiceRecords').returns([])
 
       ad.on('instanceRenamed', function (instance) {
@@ -539,10 +542,9 @@ describe('Advertisement', () => {
       const { ad } = harness('_http._tcp', 1234, { name: 'Instance', subtypes: ['_printer'] })
 
       const hostnameResponder = Fake.Responder()
-      ;(ad as any)._hostnameResponder = <any>hostnameResponder
       hostnameResponder.getRecords.returns([])
 
-      const records = (ad as any)._makeServiceRecords()
+      const records = (ad as any)._makeServiceRecords(hostnameResponder)
 
       expect(records).to.have.lengthOf(6)
 

@@ -41,7 +41,7 @@ describe('MulticastDNS', function () {
       })
 
       it('qtype', function () {
-        expect(() => MulticastDNS.query('name', undefined)).to.throw(Error)
+        expect(() => MulticastDNS.query('name', undefined as any)).to.throw(Error)
         expect(() => MulticastDNS.query('name', '' as any)).to.throw(Error)
         expect(() => MulticastDNS.query('name', 'WHAT' as any)).to.throw(Error)
         expect(() => MulticastDNS.query('name', 0)).to.throw(Error)
@@ -185,7 +185,7 @@ describe('MulticastDNS', function () {
   describe('.resolveService', function () {
     describe('should throw on invalid input', function () {
       it('name', async () => {
-        await expect(MulticastDNS.resolveService(undefined)).to.be.rejectedWith(Error)
+        await expect(MulticastDNS.resolveService(undefined as any)).to.be.rejectedWith(Error)
         await expect(MulticastDNS.resolveService('')).to.be.rejectedWith(Error)
         await expect(MulticastDNS.resolveService(999 as any)).to.be.rejectedWith(Error)
       })

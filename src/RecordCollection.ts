@@ -1,6 +1,6 @@
 export interface HashableRecord {
   hash: string
-  conflictsWith?(record: HashableRecord)
+  conflictsWith?(record: HashableRecord): boolean
 }
 
 /**
@@ -48,7 +48,7 @@ export class RecordCollection<T extends HashableRecord> {
    *   collection.add(A)
    *   collection.get(B) === A  - returns object A, not B
    */
-  get(record) {
+  get(record: T) {
     return this.has(record) ? this._records[record.hash] : undefined
   }
 
@@ -63,7 +63,7 @@ export class RecordCollection<T extends HashableRecord> {
     records.forEach((record) => this.add(record))
   }
 
-  delete(record) {
+  delete(record: T) {
     if (this.has(record)) {
       delete this._records[record.hash]
       this.size--
@@ -111,10 +111,14 @@ export class RecordCollection<T extends HashableRecord> {
     return this.toArray().map((r) => fn(r))
   }
 
-  reduce(fn: (previousValue: T, currentValue: T, currentIndex: number) => T)
-  reduce<R>(fn: (previousValue: R, currentValue: T, currentIndex: number) => R, initialValue: R)
-  reduce<R>(fn: (previousValue: R, currentValue: T, currentIndex: number) => R, initialValue?: R) {
-    return this.toArray().reduce((pv, cv, ci) => fn(pv, cv, ci), initialValue)
+  reduce(fn: (previousValue: T, currentValue: T, currentIndex: number) => T): T
+  reduce<R>(fn: (previousValue: R, currentValue: T, currentIndex: number) => R, initialValue: R): R
+  reduce<R>(
+    fn: (previousValue: R, currentValue: T, currentIndex: number) => R,
+    initialValue?: R
+  ): R {
+    // initialValue is passed even when undefined, so an empty call starts from undefined
+    return this.toArray().reduce((pv, cv, ci) => fn(pv, cv, ci), initialValue as R)
   }
 
   some(fn: (record: T) => boolean) {
@@ -144,7 +148,7 @@ export class RecordCollection<T extends HashableRecord> {
    * @param  {RecordCollection|Ts[]} values
    * @return {RecordCollection}
    */
-  difference(values) {
+  difference(values: RecordCollection<T> | T[]) {
     const otherSet = values instanceof RecordCollection ? values : new RecordCollection(values)
 
     return this.reject((record) => otherSet.has(record))

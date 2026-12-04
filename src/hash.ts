@@ -9,15 +9,15 @@
  * @param  {*} val
  * @return {string}
  */
-function stringify(val) {
+function stringify(val: unknown): string {
   if (typeof val === 'string') return JSON.stringify(val.toLowerCase())
 
   if (Array.isArray(val)) return `[${val.map(stringify)}]`
 
-  if (typeof val === 'object' && `${val}` === '[object Object]') {
+  if (typeof val === 'object' && val !== null && `${String(val)}` === '[object Object]') {
     const str = Object.keys(val)
       .sort()
-      .map((key) => stringify(key) + ':' + stringify(val[key]))
+      .map((key) => stringify(key) + ':' + stringify((val as Record<string, unknown>)[key]))
       .join(',')
 
     return `{${str}}`
@@ -32,7 +32,7 @@ function stringify(val) {
  * @param  {string} str
  * @return {string} - 32b unsigned hex
  */
-function djb2(str) {
+function djb2(str: string) {
   let hash = 5381
   let i = str.length
 
@@ -47,7 +47,7 @@ function djb2(str) {
  * Takes any number of parameters and makes a string hash of them.
  * @return {...*} arguments
  */
-export function hash(...args) {
+export function hash(...args: unknown[]) {
   return djb2(stringify(args))
 }
 

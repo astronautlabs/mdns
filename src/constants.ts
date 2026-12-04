@@ -13,7 +13,7 @@ export const RClass = {
   ANY: 255
 }
 
-export const RNums = {
+export const RNums: Record<number, string> = {
   1: 'A',
   12: 'PTR',
   16: 'TXT',

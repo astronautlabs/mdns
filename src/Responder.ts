@@ -11,6 +11,8 @@ import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response.
 import { RType } from './constants.js'
 import { ResourceRecord } from './ResourceRecord.js'
 import { NetworkInterface } from './NetworkInterface.js'
+import type { Packet } from './Packet.js'
+import type { PTRRecord } from './ResourceRecord.js'
 const ONE_SECOND = 1000
 
 /**
@@ -28,11 +30,10 @@ const uniqueId = () => `id#${++counter}`
 class ConflictCounter {
   constructor() {
     this._count = 0
-    this._timer = null
   }
 
   private _count: number
-  private _timer
+  private _timer: NodeJS.Timeout | undefined
 
   count() {
     return this._count
@@ -127,8 +128,9 @@ export class Responder extends StateMachine {
 
     // the part of the name that needs to be renamed on conflicts
     // eg: "Instance"
-    this._instance = misc.parse(this._fullname).instance
-    if (!this._instance) throw Error('No instance name found in records')
+    const instance = misc.parse(this._fullname).instance
+    if (!instance) throw Error('No instance name found in records')
+    this._instance = instance
 
     this._offswitch.setMaxListeners(50)
   }
@@ -138,7 +140,7 @@ export class Responder extends StateMachine {
       enter: () => {
         //console.debug(`[debug]: Responder#${this._id}: Now probing for: ${this._fullname}`);
 
-        const onSuccess = (early) => {
+        const onSuccess = (early: boolean) => {
           this.transition('responding', early)
         }
         const onFail = () => {
@@ -190,7 +192,7 @@ export class Responder extends StateMachine {
     },
 
     responding: {
-      enter: (skipAnnounce) => {
+      enter: (skipAnnounce?: boolean) => {
         // [debug]: Done probing, now responding for "${this._fullname}" (${this._id});
 
         // clear probing timeout since probing was successful
@@ -205,15 +207,15 @@ export class Responder extends StateMachine {
       },
 
       // Only listen to these interface events in the responding state:
-      probe: (packet) => {
+      probe: (packet: Packet) => {
         this._onProbe(packet)
       },
 
-      query: (packet) => {
+      query: (packet: Packet) => {
         this._onQuery(packet)
       },
 
-      answer: (packet) => {
+      answer: (packet: Packet) => {
         this._onAnswer(packet)
       },
 
@@ -249,10 +251,11 @@ export class Responder extends StateMachine {
 
         // apply rename to records (using updateWith() so records get rehashed)
         // (note, has to change PTR fields too)
-        function rename(record) {
+        function rename(record: ResourceRecord) {
           record.updateWith(() => {
             if (record.name === oldFull) record.name = newFull
-            if (record.PTRDName === oldFull) record.PTRDName = newFull
+            const ptr = record as PTRRecord
+            if (ptr.PTRDName === oldFull) ptr.PTRDName = newFull
           })
         }
 
@@ -273,7 +276,7 @@ export class Responder extends StateMachine {
     // Sends TTL=0 goodbyes for all records. Uses a callback that fires once all
     // goodbyes have been sent. Transitions to stopped when done.
     goodbying: {
-      enter: (callback) => {
+      enter: (callback: () => void) => {
         const finish = () => {
           this.transition('stopped')
           callback()
@@ -292,7 +295,7 @@ export class Responder extends StateMachine {
     // Terminal state. Cleans up any existing timers and stops listening to
     // interfaces. Emits any errors, like from probing timeouts.
     stopped: {
-      enter: (err) => {
+      enter: (err?: Error) => {
         // [debug]: Responder stopping (${this._id});
 
         this._timers.clear()
@@ -339,7 +342,7 @@ export class Responder extends StateMachine {
   }
 
   // Sends goodbyes before stopping
-  goodbye(onComplete) {
+  goodbye(onComplete: () => void) {
     if (this.state === 'stopped') {
       // [debug]: Responder already stopped!;
       return onComplete()
@@ -358,7 +361,7 @@ export class Responder extends StateMachine {
    * @param {integer}  rrtype - rrtype to be updated
    * @param {function} fn     - function to call that does the updating
    */
-  updateEach(rrtype, fn) {
+  updateEach(rrtype: number, fn: (record: ResourceRecord) => void) {
     // [debug]: Updating rtype ${rrtype} records. (${this._id});
 
     // modify properties of each record with given update fn
@@ -388,19 +391,28 @@ export class Responder extends StateMachine {
   }
 
   _addListeners() {
-    this._interface.on('probe', (this._onProbeHandler = (packet) => this.handle('probe', packet)))
-    this._interface.on('query', (this._onQueryHandler = (packet) => this.handle('query', packet)))
+    this._interface.on(
+      'probe',
+      (this._onProbeHandler = (packet: Packet) => this.handle('probe', packet))
+    )
+    this._interface.on(
+      'query',
+      (this._onQueryHandler = (packet: Packet) => this.handle('query', packet))
+    )
     this._interface.on(
       'answer',
-      (this._onAnswerHandler = (packet) => this.handle('answer', packet))
+      (this._onAnswerHandler = (packet: Packet) => this.handle('answer', packet))
     )
-    this._interface.once('error', (this._onErrorHandler = (err) => this.transition('stopped', err)))
+    this._interface.once(
+      'error',
+      (this._onErrorHandler = (err: Error) => this.transition('stopped', err))
+    )
   }
 
-  _onProbeHandler
-  _onQueryHandler
-  _onAnswerHandler
-  _onErrorHandler
+  _onProbeHandler?: (packet: Packet) => void
+  _onQueryHandler?: (packet: Packet) => void
+  _onAnswerHandler?: (packet: Packet) => void
+  _onErrorHandler?: (err: Error) => void
 
   private _removeListeners() {
     if (this._onProbeHandler) this._interface.off('probe', this._onProbeHandler)
@@ -468,7 +480,7 @@ export class Responder extends StateMachine {
     this.createMulticastResponse().add(this._records).repeat(num).start()
   }
 
-  _sendGoodbye(onComplete) {
+  _sendGoodbye(onComplete: () => void) {
     // [debug]: Sending goodbyes for "${this._fullname}". (${this._id});
     if (this.state === 'stopped') return // [debug]: ... already stopped!;
 
@@ -482,10 +494,10 @@ export class Responder extends StateMachine {
    * "Instance" -> "Instance (2)"
    * "Instance (2)" -> "Instance (3)", etc.
    */
-  _rename(label) {
+  _rename(label: string) {
     const re = /\((\d+)\)$/ // match ' (#)'
 
-    function nextSuffix(match, n) {
+    function nextSuffix(_match: string, n: string) {
       const next = parseInt(n, 10) + 1
       return `(${next})`
     }
@@ -498,13 +510,13 @@ export class Responder extends StateMachine {
    * `responding` state. Sends out multicast and/or unicast responses if any of
    * the probe records conflict with what this responder is currently using.
    */
-  _onProbe(packet) {
+  _onProbe(packet: Packet) {
     const intf = this._interface
     const name = this._fullname
     const records = this._records
 
-    const multicast = []
-    const unicast = []
+    const multicast: ResourceRecord[] = []
+    const unicast: ResourceRecord[] = []
 
     packet.questions.forEach((question) => {
       // check if negative responses are needed for this question, ie responder
@@ -526,9 +538,8 @@ export class Responder extends StateMachine {
         }
       })
 
-      if (shouldAnswer && !answered) {
-        multicast.push(records.find((r) => r.rrtype === RType.NSEC && r.name === name))
-      }
+      const nsec = records.find((r) => r.rrtype === RType.NSEC && r.name === name)
+      if (shouldAnswer && !answered && nsec) multicast.push(nsec)
     })
 
     if (multicast.length) {
@@ -549,15 +560,15 @@ export class Responder extends StateMachine {
    * `responding` state. Sends out multicast and/or unicast responses if any of
    * the responders records match the questions.
    */
-  _onQuery(packet) {
+  _onQuery(packet: Packet) {
     const intf = this._interface
     const name = this._fullname
     const records = this._records
     const knownAnswers = new RecordCollection<ResourceRecord>(packet.answers)
 
-    const multicast = []
-    const unicast = []
-    const suppressed = []
+    const multicast: ResourceRecord[] = []
+    const unicast: ResourceRecord[] = []
+    const suppressed: ResourceRecord[] = []
 
     packet.questions.forEach((question) => {
       // Check if negative responses are needed for this question, ie responder
@@ -592,9 +603,8 @@ export class Responder extends StateMachine {
         }
       })
 
-      if (shouldAnswer && !answered) {
-        multicast.push(records.find((r) => r.rrtype === RType.NSEC && r.name === name))
-      }
+      const nsec = records.find((r) => r.rrtype === RType.NSEC && r.name === name)
+      if (shouldAnswer && !answered && nsec) multicast.push(nsec)
     })
 
     if (suppressed.length) {
@@ -659,7 +669,7 @@ export class Responder extends StateMachine {
    * Note, we don't need to worry about handling our own goodbye records
    * because there is no _onAnswer handler in the `goodbying` state.
    */
-  _onAnswer(packet) {
+  _onAnswer(packet: Packet) {
     const records = new RecordCollection(this._records)
     const incoming = new RecordCollection<ResourceRecord>([
       ...packet.answers,

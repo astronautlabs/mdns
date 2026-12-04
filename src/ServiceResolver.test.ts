@@ -75,8 +75,8 @@ describe('ServiceResolver', () => {
         name: 'Instance (2)',
         type: { name: 'service', protocol: 'tcp' },
         domain: 'local',
-        host: null,
-        port: null,
+        host: '',
+        port: 0,
         addresses: [],
         txt: {},
         txtRaw: {}

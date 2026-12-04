@@ -12,7 +12,7 @@ import { QueryRecord } from './QueryRecord.js'
 describe('QueryRecord', function () {
   const queriesDir = path.resolve(import.meta.dirname, './../test-data/queries/')
 
-  function getFile(file) {
+  function getFile(file: string) {
     const buffer = fs.readFileSync(queriesDir + '/' + file)
     return new BufferWrapper(buffer)
   }

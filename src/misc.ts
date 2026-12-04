@@ -10,7 +10,7 @@ const remove_colors_re = /\x1B\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]/g
  * @param  {...string}
  * @return {string}
  */
-export function fqdn(...labels) {
+export function fqdn(...labels: string[]) {
   const name = labels.join('.')
   return name.substr(-1) === '.' ? name : name + '.'
 }
@@ -37,7 +37,7 @@ export function hostname() {
  * @param  {string}
  * @return {object}
  */
-export function parse(fullname) {
+export function parse(fullname: string) {
   const obj: {
     protocol?: '_tcp' | '_udp'
     tld?: string
@@ -74,13 +74,13 @@ export function parse(fullname) {
   return obj
 }
 
-export function pad(value, len, fill = ' ') {
+export function pad(value: unknown, len: number, fill = ' ') {
   const str = String(value)
   const needed = len - str.length
   return needed > 0 ? str + fill.repeat(needed) : str
 }
 
-export function padStart(value, len, fill = ' ') {
+export function padStart(value: unknown, len: number, fill = ' ') {
   const str = String(value)
   const needed = len - str.length
   return needed > 0 ? fill.repeat(needed) + str : str
@@ -95,7 +95,7 @@ export function padStart(value, len, fill = ' ') {
  * @param  {number} num
  * @return {string}
  */
-export function visualPad(str, num) {
+export function visualPad(str: string, num: number) {
   const needed = num - str.replace(remove_colors_re, '').length
 
   return needed > 0 ? str + ' '.repeat(needed) : str
@@ -129,12 +129,16 @@ export function visualPad(str, num) {
  * @param  {...ResourceRecords[]} groups
  * @return {string[][]}
  */
-export function alignRecords(...groups) {
-  const colWidths = []
-  let result
+/** A record that can print itself as columns, see ResourceRecord.toParts(). */
+export interface Printable {
+  toParts(): string[]
+}
+
+export function alignRecords(...groups: Printable[][]): string[][] {
+  const colWidths: number[] = []
 
   // Get max size for each column (have to look at all records)
-  result = groups.map((records) => {
+  const parts = groups.map((records) => {
     return records.map((record) => {
       // break record into parts
       const parts = record.toParts()
@@ -151,13 +155,11 @@ export function alignRecords(...groups) {
   })
 
   // Add padding:
-  result = result.map((records) =>
+  return parts.map((records) =>
     records.map((recordParts) =>
       recordParts.map((part, i) => visualPad(part, colWidths[i])).join(' ')
     )
   )
-
-  return result
 }
 
 /**
@@ -173,10 +175,13 @@ export function alignRecords(...groups) {
  * @param  {object} obj
  * @return {object} - a new object, original not modified
  */
-export function makeRawTXT(
-  obj: Record<string, boolean | string | Buffer | number>
-): Record<string, true | Buffer> {
-  const result = {}
+/**
+ * TXT key/value pairs as callers give them. `null` is a key with an empty value.
+ */
+export type TXTData = Record<string, boolean | string | Buffer | number | null>
+
+export function makeRawTXT(obj: TXTData): Record<string, true | Buffer | null> {
+  const result: Record<string, true | Buffer | null> = {}
 
   Object.keys(obj)
     .filter((key) => obj[key] !== false)
@@ -186,7 +191,11 @@ export function makeRawTXT(
         value = value.toString()
       }
 
-      result[key] = typeof value === 'string' ? Buffer.alloc(value.length, value) : value
+      // false values were filtered out above
+      result[key] =
+        typeof value === 'string'
+          ? Buffer.alloc(value.length, value)
+          : (value as true | Buffer | null)
     })
 
   return result
@@ -199,10 +208,8 @@ export function makeRawTXT(
  * @param  {object} obj
  * @return {object} - a new object, original not modified
  */
-export function makeReadableTXT(
-  obj: Record<string, boolean | number | string | Buffer>
-): Record<string, true | string> {
-  const result = {}
+export function makeReadableTXT(obj: TXTData): Record<string, true | string | null> {
+  const result: Record<string, true | string | null> = {}
 
   Object.keys(obj)
     .filter((key) => obj[key] !== false)
@@ -211,25 +218,25 @@ export function makeReadableTXT(
       if (typeof value === 'number' || Buffer.isBuffer(value)) {
         result[key] = value.toString()
       } else {
-        result[key] = value
+        result[key] = value as true | string | null
       }
     })
 
   return result
 }
 
-export function defaults<T>(obj: T, defaults: Partial<T>) {
-  Object.keys(defaults).forEach((key) => {
-    if (!Object.prototype.hasOwnProperty.call(obj, key)) obj[key] = defaults[key]
-  })
+export function defaults<T extends object>(obj: T, defaults: Partial<T>) {
+  for (const key of Object.keys(defaults) as (keyof T)[]) {
+    if (!Object.prototype.hasOwnProperty.call(obj, key)) obj[key] = defaults[key] as T[keyof T]
+  }
 }
 
-export function random(min, max) {
+export function random(min: number, max: number) {
   return Math.random() * (max - min) + min
 }
 
-export function color(str, color = 'white', bright = false) {
-  const colors = {
+export function color(str: string, color = 'white', bright = false) {
+  const colors: Record<string, number> = {
     black: 30,
     red: 31,
     green: 32,
@@ -246,8 +253,8 @@ export function color(str, color = 'white', bright = false) {
   return `\x1B[${code}m${str}\x1B[0m`
 }
 
-export function bg(str, color = 'white', bright = false) {
-  const colors = {
+export function bg(str: string, color = 'white', bright = false) {
+  const colors: Record<string, number> = {
     black: 40,
     red: 41,
     green: 42,
@@ -264,11 +271,11 @@ export function bg(str, color = 'white', bright = false) {
   return `\x1B[${code}m${str}\x1B[0m`
 }
 
-export function truncate(str, len, end = '…') {
+export function truncate(str: string, len: number, end = '…') {
   return str.length < len ? str : str.slice(0, len) + end
 }
 
-function stringify(arg = '', type = '') {
+function stringify(arg: unknown = '', type = '') {
   if (type === '%s' || type === '%d') {
     return String(arg)
   }
@@ -276,7 +283,10 @@ function stringify(arg = '', type = '') {
   // check that each item has the .toParts() method that misc.alignRecords uses
   // or else it will throw
   if (type === '%r') {
-    if (Array.isArray(arg) && arg.every((record) => 'toParts' in record)) {
+    if (
+      Array.isArray(arg) &&
+      arg.every((record) => typeof record === 'object' && record !== null && 'toParts' in record)
+    ) {
       return (
         '\n' +
         alignRecords(arg)
@@ -297,13 +307,13 @@ function stringify(arg = '', type = '') {
   return String(arg)
 }
 
-export function format(msg, ...args) {
+export function format(msg: unknown, ...args: unknown[]) {
   const hasFormatters = typeof msg === 'string' && msg.match(/%[a-z]/)
 
   // replace each format marker in message string with the formatted arg
   // (or just add formatted message to output if no args)
   let output =
-    hasFormatters && args.length
+    typeof msg === 'string' && hasFormatters && args.length
       ? msg.replace(/%([a-z])/g, (type) => stringify(args.shift(), type))
       : stringify(msg)
 
@@ -324,7 +334,7 @@ export function format(msg, ...args) {
  * Map fn() n times
  */
 export function map_n<T>(fn: () => T, n: number): T[] {
-  const results = []
+  const results: T[] = []
 
   for (let i = 0; i < n; i++) {
     results.push(fn())
@@ -336,10 +346,10 @@ export function map_n<T>(fn: () => T, n: number): T[] {
 /**
  * Call fn after n calls
  */
-export function after_n(fn, n) {
+export function after_n<A extends unknown[], R>(fn: (...args: A) => R, n: number) {
   let count = n
 
-  return (...args) => {
+  return (...args: A) => {
     count--
     if (count <= 0) return fn(...args)
   }
@@ -348,7 +358,7 @@ export function after_n(fn, n) {
 /**
  * Deep equality check
  */
-export function equals(a, b) {
+export function equals(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (typeof a !== 'undefined' && typeof b === 'undefined') return false
   if (typeof a === 'undefined' && typeof b !== 'undefined') return false
@@ -375,7 +385,9 @@ export function equals(a, b) {
       return false
     }
 
-    return a_keys.every((key) => equals(a[key], b[key]))
+    return a_keys.every((key) =>
+      equals((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])
+    )
   }
 
   return false
