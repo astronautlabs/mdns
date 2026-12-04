@@ -119,7 +119,9 @@ describe('Query', () => {
       const query = new Query(networkInterface, offswitch)
       query.stop()
 
-      expect(networkInterface.off).to.have.been.calledOnce
+      expect(networkInterface.off)
+        .to.have.been.calledTwice.calledWith('error')
+        .calledWith('networkChange')
     })
 
     it('should not do anything if already stopped', () => {
@@ -132,11 +134,24 @@ describe('Query', () => {
       query.stop()
       query.stop() // <-- does nothing
 
-      expect(networkInterface.off).to.have.been.calledOnce
+      expect(networkInterface.off).to.have.been.calledTwice
     })
   })
 
   describe('#_restart()', () => {
+    it('should ask again when the network changes', () => {
+      const networkInterface = Fake.NetworkInterface()
+      const offswitch = Fake.EventEmitter()
+      networkInterface.cache = new ExpiringRecordCollection()
+
+      const query = new Query(networkInterface, offswitch)
+      const restart = sinon.stub(query, '_restart')
+
+      networkInterface.emit('networkChange')
+
+      expect(restart).to.have.been.calledOnce
+    })
+
     it('should reset questions/answers and resend query', () => {
       const networkInterface = Fake.NetworkInterface()
       const offswitch = Fake.EventEmitter()

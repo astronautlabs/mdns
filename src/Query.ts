@@ -57,12 +57,16 @@ export class Query extends EventEmitter {
 
     // restart query (reset delay, etc) after waking from sleep
     sleep.on('wake', (this._onWakeHandler = () => this._restart()))
+
+    // and ask again on a new network
+    intf.on('networkChange', (this._onNetworkChangeHandler = () => this._restart()))
   }
 
   private _onErrorHandler: () => void
   private _onStopHandler: () => void
   private _onExpiredHandler: (record: ResourceRecord) => void
   private _onWakeHandler: () => void
+  private _onNetworkChangeHandler: () => void
 
   private _id = uniqueId() // id only used for figuring out logs
   private _intf: NetworkInterface
@@ -181,6 +185,7 @@ export class Query extends EventEmitter {
     if (this._onExpiredHandler) this._intf.cache.off('expired', this._onExpiredHandler)
     if (this._onStopHandler) this._offswitch.off('stop', this._onStopHandler)
     sleep.off('wake', this._onWakeHandler)
+    this._intf.off('networkChange', this._onNetworkChangeHandler)
   }
 
   /**

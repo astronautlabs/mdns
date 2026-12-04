@@ -9,6 +9,7 @@ import * as misc from './misc.js'
 import { Platform } from './Platform.js'
 import { debug } from './log.js'
 import { NetworkPort } from './NetworkPort.js'
+import { networkWatcher } from './NetworkWatcher.js'
 import { ResourceRecord } from './ResourceRecord.js'
 
 const MDNS_PORT = 5353
@@ -124,6 +125,8 @@ export class NetworkInterface extends EventEmitter {
   private _mutex = new Mutex()
   private _multicastAddr?: string
   private _subnets: Subnet[] = []
+  private _addressSnapshot = ''
+  private _networkHandler = () => this._onNetworkChange()
   cache: ExpiringRecordCollection
   private _history: ExpiringRecordCollection
 
@@ -219,6 +222,8 @@ export class NetworkInterface extends EventEmitter {
           .then(() => {
             // [debug]: Interface ${this._id} now bound;
             this._isBound = true
+            this._addressSnapshot = this._ownAddresses()
+            networkWatcher.subscribe(this._networkHandler)
             unlock()
             resolve()
           })
@@ -264,30 +269,8 @@ export class NetworkInterface extends EventEmitter {
         socket.setMulticastLoopback(true)
         socket.setTTL(255)
 
-        // set a specific multicast interface to use for outgoing packets
-        if (this._multicastAddr) socket.setMulticastInterface(this._multicastAddr)
-
-        // A named interface joins the group only on its own address; the shared
-        // one joins on every IPv4 address of the host.
-        const addresses = this._multicastAddr
-          ? [this._multicastAddr]
-          : Object.values(Platform.getNetworkInterfaces())
-              .flatMap((addrs) => addrs ?? [])
-              .filter((addr) => addr.family === 'IPv4')
-              .map((addr) => addr.address)
-
-        this._subnets = this._ownSubnets()
-
-        ;[...new Set(addresses)].forEach((address) => {
-          try {
-            socket.addMembership(MDNS_ADDRESS.IPv4, address)
-          } catch (err) {
-            // EADDRINUSE: the group is already joined on this interface
-            if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
-              debug(`Could not add membership on ${address}: ${String(err)}`)
-            }
-          }
-        })
+        this._followAddress()
+        this._joinGroup(socket)
 
         this._sockets.push(socket)
         resolve()
@@ -299,6 +282,87 @@ export class NetworkInterface extends EventEmitter {
     return promise.then(() => {
       isPending = false
     })
+  }
+
+  /**
+   * A named interface keeps its address while the interface has it, and takes
+   * the interface's new IPv4 address when it changed (new DHCP lease, a
+   * reconnect). Instances are kept per name, so this also refreshes an
+   * interface that was stopped and bound again.
+   */
+  private _followAddress() {
+    if (!this._multicastAddr) return
+
+    const ipv4 = (Platform.getNetworkInterfaces()[this._id] ?? []).filter(
+      (addr) => addr.family === 'IPv4'
+    )
+
+    if (ipv4.length && !ipv4.some((addr) => addr.address === this._multicastAddr)) {
+      this._multicastAddr = ipv4[0]!.address
+    }
+  }
+
+  /**
+   * Sends multicast out of a named interface and joins the mDNS group: a named
+   * interface on its own address, the shared one on every IPv4 address of the
+   * host. Joining again is harmless, so this also runs when addresses change.
+   */
+  private _joinGroup(socket: dgram.Socket) {
+    if (this._multicastAddr) {
+      try {
+        socket.setMulticastInterface(this._multicastAddr)
+      } catch (err) {
+        debug(`Could not send from ${this._multicastAddr}: ${String(err)}`)
+      }
+    }
+
+    const addresses = this._multicastAddr
+      ? [this._multicastAddr]
+      : Object.values(Platform.getNetworkInterfaces())
+          .flatMap((addrs) => addrs ?? [])
+          .filter((addr) => addr.family === 'IPv4')
+          .map((addr) => addr.address)
+
+    this._subnets = this._ownSubnets()
+
+    ;[...new Set(addresses)].forEach((address) => {
+      try {
+        socket.addMembership(MDNS_ADDRESS.IPv4, address)
+      } catch (err) {
+        // EADDRINUSE: the group is already joined on this interface
+        if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+          debug(`Could not add membership on ${address}: ${String(err)}`)
+        }
+      }
+    })
+  }
+
+  /** The addresses this interface answers for, compared to notice a change. */
+  private _ownAddresses() {
+    const interfaces = Platform.getNetworkInterfaces()
+    const own = this._multicastAddr ? { [this._id]: interfaces[this._id] } : interfaces
+
+    return JSON.stringify(own)
+  }
+
+  /**
+   * Follows the host's network: joins the group on new addresses and, when
+   * this interface's addresses changed, emits `networkChange` so its users
+   * announce and ask again.
+   *
+   * @emits 'networkChange'
+   */
+  private _onNetworkChange() {
+    if (!this._isBound) return
+
+    this._followAddress()
+    this._sockets.forEach((socket) => this._joinGroup(socket))
+
+    const addresses = this._ownAddresses()
+    if (addresses === this._addressSnapshot) return
+
+    this._addressSnapshot = addresses
+    this.emit('networkChange')
   }
 
   /**
@@ -491,6 +555,8 @@ export class NetworkInterface extends EventEmitter {
 
   stop() {
     // [debug]: Shutting down ${this._id}...;
+
+    networkWatcher.unsubscribe(this._networkHandler)
 
     this._sockets.forEach((socket) => {
       socket.removeAllListeners() // do first to prevent close events

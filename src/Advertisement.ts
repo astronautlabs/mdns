@@ -22,6 +22,7 @@ import { RType } from './constants.js'
 import { Address } from './Address.js'
 import { Platform } from './Platform.js'
 import { debug } from './log.js'
+import { networkWatcher } from './NetworkWatcher.js'
 
 const STATE = { STOPPED: 'stopped', STARTED: 'started' } as const
 
@@ -248,6 +249,8 @@ export class Advertisement extends EventEmitter {
   private _defaultAddresses: Address[] = []
   private _fannedOut = false
   private _usingInterface = false
+  private _active = false
+  private _networkChangeHandler?: () => void
   private _children: Advertisement[] = []
 
   /**
@@ -279,19 +282,18 @@ export class Advertisement extends EventEmitter {
     //console.log(`[debug]: Starting advertisement "${this._id}"`);
     this._state = STATE.STARTED
 
-    if (!this._options.interface) {
-      const names = this.interfaceNames()
-
-      if (names.length) {
-        this._startOn(names, callback)
-        return this
-      }
+    if (this.perInterface()) {
+      this._startOn(callback)
+      return this
     }
 
     // restart probing process when waking from sleep
     sleep.on('wake', (this._restartHandler = () => this._restart()))
 
     this._usingInterface = true
+
+    // announce the new addresses when the interface's addresses change
+    this._interface.on('networkChange', (this._networkChangeHandler = () => this._restart()))
 
     // treat interface errors as fatal
     this._interface.once('error', (this._onErrorHandler = (err) => this._onError(err)))
@@ -346,6 +348,8 @@ export class Advertisement extends EventEmitter {
       if (this._queryHandler) this._interface.off('query', this._queryHandler)
       if (this._onErrorHandler) this._interface.off('error', this._onErrorHandler)
       if (this._restartHandler) sleep.off('wake', this._restartHandler)
+      if (this._networkChangeHandler)
+        this._interface.off('networkChange', this._networkChangeHandler)
 
       // A second stop must not release the shared interface for its other users.
       if (this._usingInterface) this._interface.stopUsing()
@@ -410,71 +414,100 @@ export class Advertisement extends EventEmitter {
 
   /**
    * Runs one advertisement per interface, so each network hears it from its
-   * own interface with that interface's addresses. Renames and the first
-   * `active` are passed on; an error stops only its interface, and the
-   * advertisement fails only once every interface has.
+   * own interface with that interface's addresses, and follows interfaces
+   * that come and go. Renames and the first `active` are passed on; an error
+   * stops only its interface, and the advertisement fails only once every
+   * interface has. Without any network it waits for one.
    */
-  private _startOn(
-    names: string[],
-    callback?: (err: Error | undefined, state: 'started' | 'stopped') => void
-  ) {
-    const children = names.map((name) => this.createChild(name))
+  private _startOn(callback?: (err: Error | undefined, state: 'started' | 'stopped') => void) {
+    const names = this.interfaceNames()
     const failures: Error[] = []
-    let active = false
 
     this._fannedOut = true
-    this._children = children
+    this._active = false
+    this._children = []
+    networkWatcher.subscribe(this._interfacesHandler)
 
     const finished = misc.after_n(() => {
-      callback?.(failures.length === children.length ? failures[0] : undefined, this._state)
-    }, children.length)
+      const failed = names.length > 0 && failures.length === names.length
+      callback?.(failed ? failures[0] : undefined, this._state)
+    }, names.length)
 
-    for (const child of children) {
-      const current = () => this._children.includes(child)
+    if (!names.length) finished()
 
-      child.on('active', () => {
-        if (!current() || active) return
-        active = true
-        this.emit('active')
-      })
-
-      child.on('instanceRenamed', (instance: string) => {
-        if (!current()) return
-        this._instanceName = instance
-        this._id = misc.fqdn(instance, this.serviceName, this.protocol, this._tld)
-        this.emit('instanceRenamed', instance)
-      })
-
-      child.on('hostRenamed', (target: string) => {
-        if (!current()) return
-        this._hostname = child.hostname
-        this.emit('hostRenamed', target)
-      })
-
-      child.on('error', (err: Error) => {
-        if (!current()) return
-        this._children = this._children.filter((c) => c !== child)
-        debug(`Advertising "${this._id}" on ${child._interface.id} failed: ${String(err)}`)
-
-        if (!this._children.length) {
-          this._state = STATE.STOPPED
-          this._fannedOut = false
-          this.emit('stopped')
-          this.emit('error', err)
-        }
-      })
-
-      child.start((err) => {
+    names.forEach((name) =>
+      this._addChild(name, (err) => {
         if (err) failures.push(err)
         finished()
       })
-    }
+    )
+  }
+
+  private _interfacesHandler = () => this._onInterfacesChange()
+
+  private _onInterfacesChange() {
+    if (!this._fannedOut) return
+
+    const names = this.interfaceNames()
+    const gone = this._children.filter((child) => !names.includes(child._interface.id))
+    const running = this._children.map((child) => child._interface.id)
+
+    this._children = this._children.filter((child) => !gone.includes(child))
+    // its interface is gone, so goodbyes could not go out on it anyway
+    gone.forEach((child) => child.stop(true))
+
+    names.filter((name) => !running.includes(name)).forEach((name) => this._addChild(name))
+  }
+
+  private _addChild(
+    name: string,
+    onStarted?: (err: Error | undefined, state: 'started' | 'stopped') => void
+  ) {
+    const child = this.createChild(name)
+    const current = () => this._children.includes(child)
+
+    child.on('active', () => {
+      if (!current() || this._active) return
+      this._active = true
+      this.emit('active')
+    })
+
+    child.on('instanceRenamed', (instance: string) => {
+      if (!current()) return
+      this._instanceName = instance
+      this._id = misc.fqdn(instance, this.serviceName, this.protocol, this._tld)
+      this.emit('instanceRenamed', instance)
+    })
+
+    child.on('hostRenamed', (target: string) => {
+      if (!current()) return
+      this._hostname = child.hostname
+      this.emit('hostRenamed', target)
+    })
+
+    child.on('error', (err: Error) => {
+      if (!current()) return
+      this._children = this._children.filter((c) => c !== child)
+      debug(`Advertising "${this._id}" on ${name} failed: ${String(err)}`)
+
+      if (!this._children.length) {
+        this._state = STATE.STOPPED
+        this._fannedOut = false
+        networkWatcher.unsubscribe(this._interfacesHandler)
+        this.emit('stopped')
+        this.emit('error', err)
+      }
+    })
+
+    this._children.push(child)
+    child.start(onStarted)
   }
 
   private _stopChildren(forceImmediate: boolean, callback?: () => void) {
     const children = this._children
     this._children = []
     this._fannedOut = false
+    networkWatcher.unsubscribe(this._interfacesHandler)
 
     const done = misc.after_n(() => {
       callback?.()
@@ -483,6 +516,11 @@ export class Advertisement extends EventEmitter {
 
     if (!children.length) done()
     children.forEach((child) => child.stop(forceImmediate, done))
+  }
+
+  /** Whether this advertisement runs on every interface, not on a given one. */
+  protected perInterface() {
+    return !this._options.interface
   }
 
   /**

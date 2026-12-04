@@ -16,6 +16,7 @@ import { NetworkInterface } from './NetworkInterface.js'
 
 import * as Fake from './test-mocks.js'
 import { Platform } from './Platform.js'
+import { networkWatcher } from './NetworkWatcher.js'
 import { Socket } from 'dgram'
 
 vi.useFakeTimers()
@@ -41,6 +42,13 @@ describe('NetworkInterface', function () {
 
   beforeEach(function () {
     ;(NetworkInterface as any).active = {}
+  })
+
+  // interfaces a test bound and left running must not follow later tests' networks
+  afterEach(function () {
+    networkWatcher
+      .listeners('change')
+      .forEach((listener) => networkWatcher.unsubscribe(listener as () => void))
   })
 
   describe('::get()', function () {
@@ -321,6 +329,83 @@ describe('NetworkInterface', function () {
         socket.emit('message', 'fake msg', { fake: 'rinfo' })
       })
     )
+  })
+
+  describe('on a network change', function () {
+    const stub = Platform.getNetworkInterfaces as sinon.SinonStub
+    const moved = {
+      ...interfaceAddresses,
+      'Wi-Fi': [{ address: '10.0.0.7', family: 'IPv4', netmask: '255.0.0.0', internal: false }]
+    }
+
+    async function bound(name?: string, address?: string) {
+      stub.returns(interfaceAddresses)
+      const socket = Fake.Socket()
+      socket.address.returns(<any>{})
+      socket.bind.callsFake(<any>(() => socket.emit('listening')))
+
+      class WithSocket extends NetworkInterface {
+        protected createSocket(_type: dgram.SocketType): Socket {
+          return socket
+        }
+      }
+
+      const networkInterface = new WithSocket(name, address)
+      await networkInterface.bind()
+      networkWatcher.check()
+      socket.addMembership.resetHistory()
+      socket.setMulticastInterface.resetHistory()
+
+      const changed = sinon.spy()
+      networkInterface.on('networkChange', changed)
+
+      return { networkInterface, socket, changed }
+    }
+
+    afterEach(() => stub.returns(interfaceAddresses))
+
+    it('should follow a named interface to its new address', async () => {
+      const { networkInterface, socket, changed } = await bound('Wi-Fi', '192.168.1.5')
+
+      stub.returns(moved)
+      networkWatcher.check()
+
+      expect(socket.setMulticastInterface).to.have.been.calledWith('10.0.0.7')
+      expect(socket.addMembership).to.have.been.calledWith('224.0.0.251', '10.0.0.7')
+      expect(changed).to.have.been.calledOnce
+      networkInterface.stop()
+    })
+
+    it('should not tell users of a named interface about other interfaces', async () => {
+      const { networkInterface, changed } = await bound('Ethernet', '169.254.100.175')
+
+      stub.returns(moved)
+      networkWatcher.check()
+
+      expect(changed).to.not.have.been.called
+      networkInterface.stop()
+    })
+
+    it('should join the group on new addresses on the shared interface', async () => {
+      const { networkInterface, socket, changed } = await bound()
+
+      stub.returns(moved)
+      networkWatcher.check()
+
+      expect(socket.addMembership).to.have.been.calledWith('224.0.0.251', '10.0.0.7')
+      expect(changed).to.have.been.calledOnce
+      networkInterface.stop()
+    })
+
+    it('should stop following the network once stopped', async () => {
+      const { networkInterface, changed } = await bound()
+
+      networkInterface.stop()
+      stub.returns(moved)
+      networkWatcher.check()
+
+      expect(changed).to.not.have.been.called
+    })
   })
 
   describe('#_addToCache()', function () {

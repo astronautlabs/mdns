@@ -23,6 +23,7 @@ import { NetworkInterface } from './NetworkInterface.js'
 import { Responder } from './Responder.js'
 import { sleep } from './sleep.js'
 import { Platform } from './Platform.js'
+import { networkWatcher } from './NetworkWatcher.js'
 
 const INTERFACES: NodeJS.Dict<os.NetworkInterfaceInfo[]> = {
   Ethernet: [
@@ -103,8 +104,8 @@ describe('Advertisement', () => {
         return networkInterface
       }
 
-      protected interfaceNames(): string[] {
-        return []
+      protected perInterface(): boolean {
+        return false
       }
 
       protected createResponder(
@@ -213,6 +214,18 @@ describe('Advertisement', () => {
     )
   })
 
+  describe('on a network change', () => {
+    it('should advertise again with the new addresses', () => {
+      const { ad, networkInterface } = harness('_http._tcp', 1234)
+      const restart = sinon.stub(ad as any, '_restart')
+
+      ad.start()
+      networkInterface.emit('networkChange')
+
+      expect(restart).to.have.been.calledOnce
+    })
+  })
+
   describe('#stop()', () => {
     it(
       'should remove interface listeners and deregister',
@@ -229,6 +242,15 @@ describe('Advertisement', () => {
         ad.stop()
       })
     )
+
+    it('should stop listening for network changes', () => {
+      const { ad, networkInterface } = harness('_http._tcp', 1234)
+
+      ad.start()
+      ad.stop()
+
+      expect(networkInterface.off).to.have.been.calledWith('networkChange')
+    })
 
     it('should release the interface only once', () => {
       const { ad, networkInterface } = harness('_http._tcp', 1234)
@@ -662,7 +684,7 @@ describe('Advertisement', () => {
       start = sinon.spy((callback: StartCallback) => {
         this.started = callback
       })
-      stop = sinon.spy((_force: boolean, callback: () => void) => callback())
+      stop = sinon.spy((_force: boolean, callback?: () => void) => callback?.())
       updateTXT = sinon.spy()
       _interface: { id: string }
 
@@ -797,6 +819,57 @@ describe('Advertisement', () => {
       expect(callback).to.have.been.calledOnce
       expect(stopped).to.have.been.calledOnce
       expect(ad.state).to.equal('stopped')
+    })
+
+    it('should wait for a network when there is none', () => {
+      const interfaces = Platform.getNetworkInterfaces as sinon.SinonStub
+      interfaces.returns({ Loopback: INTERFACES['Loopback'] })
+      const { ad, children } = fanOut()
+      const callback = sinon.spy()
+
+      ad.start(callback)
+      networkWatcher.check()
+      expect(children).to.be.empty
+      expect(callback).to.have.been.calledOnceWith(undefined, 'started')
+
+      interfaces.returns(INTERFACES)
+      networkWatcher.check()
+
+      expect(children.map((child) => child.name)).to.deep.equal(['Ethernet', 'Wi-Fi'])
+      ad.stop(true)
+    })
+
+    it('should follow interfaces that come and go', () => {
+      const interfaces = Platform.getNetworkInterfaces as sinon.SinonStub
+      const { ad, children } = fanOut()
+
+      ad.start()
+      networkWatcher.check()
+
+      interfaces.returns({ Ethernet: INTERFACES['Ethernet'], Loopback: INTERFACES['Loopback'] })
+      networkWatcher.check()
+      expect(children[1]!.stop).to.have.been.calledWith(true)
+
+      interfaces.returns(INTERFACES)
+      networkWatcher.check()
+      expect(children.map((child) => child.name)).to.deep.equal(['Ethernet', 'Wi-Fi', 'Wi-Fi'])
+      expect(children[2]!.start).to.have.been.calledOnce
+      expect(children[0]!.stop).to.not.have.been.called
+
+      ad.stop(true)
+    })
+
+    it('should stop following interfaces once stopped', () => {
+      const interfaces = Platform.getNetworkInterfaces as sinon.SinonStub
+      interfaces.returns({ Loopback: INTERFACES['Loopback'] })
+      const { ad, children } = fanOut()
+
+      ad.start()
+      ad.stop(true)
+      interfaces.returns(INTERFACES)
+      networkWatcher.check()
+
+      expect(children).to.be.empty
     })
 
     it('should ignore its interfaces after a stop', () => {
