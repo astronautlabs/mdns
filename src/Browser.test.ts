@@ -366,6 +366,27 @@ describe('Browser', function () {
     )
 
     it(
+      'should stop cleanly after a resolver that is not maintained',
+      withDone((done) => {
+        const { browser, resolver, query } = harness('_http._tcp', { maintain: false })
+
+        browser
+          .on('serviceUp', () => {
+            setImmediate(() => {
+              expect(() => browser.list()).not.to.throw()
+              expect(() => browser.stop()).not.to.throw()
+              done()
+            })
+          })
+          .start()
+
+        // wait for promises to resolve first
+        setTimeout(() => query.emit('answer', PTR), 10)
+        setTimeout(() => resolver.emit('resolved'), 10)
+      })
+    )
+
+    it(
       'should emit services when they are resolved/change/down',
       withDone((done) => {
         const { browser, resolver, query } = harness('_http._tcp')

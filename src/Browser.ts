@@ -313,7 +313,7 @@ export class Browser extends EventEmitter {
       // - only emit 'serviceDown' events once services that have been resolved
       if (!this._maintain) {
         resolver.stop()
-        this._resolvers[name] = null
+        delete this._resolvers[name]
       } else {
         resolver.once('down', () => this.emit('serviceDown', resolver.service()))
       }
