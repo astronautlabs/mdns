@@ -24,7 +24,9 @@ export function resetSleep() {
     const expected = last + frequency
     last = now
 
-    if (now >= expected && now < expected + fudge) sleep.emit('wake')
+    // Only a late tick means sleep. After it, `last` is the wake time, so
+    // intervals the timer fires back to back on wake-up are not late.
+    if (now > expected + fudge) sleep.emit('wake')
   }, frequency)
 
   // don't hold up the process

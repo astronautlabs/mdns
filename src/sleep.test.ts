@@ -1,55 +1,58 @@
-import { describe, it, vi } from 'vitest'
+import { describe, it, vi, afterEach } from 'vitest'
 import { expect } from 'chai'
 
 import sinon from 'sinon'
-import _ from 'lodash'
 
 import { resetSleep, sleep } from './sleep.js'
 
 vi.useFakeTimers()
 
-describe('sleep', function () {
-  it('should check for sleep and emit `wake` events', () => {
-    // const now = sinon.stub(Date, 'now');
-    // now.onFirstCall().returns(60 * 1000); // timer fires on time
-    // now.onSecondCall().returns(31 * 60 * 1000); // timer fires 30min late
+const MINUTE = 60 * 1000
 
+describe('sleep', function () {
+  afterEach(() => sleep.removeAllListeners())
+
+  it('should not emit `wake` while the timer fires on time', () => {
     resetSleep()
 
     const stub = sinon.stub()
     sleep.on('wake', stub)
 
-    //vi.setSystemTime(Date.now() + 61*1000);
-    vi.advanceTimersByTime(60 * 1000) // first interval ok
+    vi.advanceTimersByTime(10 * MINUTE)
 
-    vi.setSystemTime(Date.now() + 1000 * 60 * 60)
-    vi.advanceTimersByTime(60 * 1000) // second interval emits wake
+    expect(stub).to.not.have.been.called
+  })
+
+  it('should emit `wake` when the timer fires late', () => {
+    resetSleep()
+    vi.advanceTimersByTime(MINUTE)
+
+    const stub = sinon.stub()
+    sleep.on('wake', stub)
+    vi.setSystemTime(Date.now() + 30 * MINUTE)
+    vi.advanceTimersByTime(MINUTE)
 
     expect(stub).to.have.been.calledOnce
   })
 
-  it('should prevent return-from-sleep thrashing', () => {
-    // This test will simulate:
-    // - 1 minute passing normally (the sleep timer fires successfully)
-    // - 30 minutes of lockup or sleep without interval-skip (sleep timer should ignore)
-    // - All 30 delayed intervals firing simultaneously, VM returns to active
-    // - 1 minute passing normally (the sleep timer fires successfully)
-
+  it('should emit `wake` once when delayed intervals fire back to back', () => {
     resetSleep()
 
     const stub = sinon.stub()
     sleep.on('wake', stub)
 
-    vi.advanceTimersByTime(60 * 1000) // first interval ok
+    vi.advanceTimersByTime(MINUTE)
 
-    vi.setSystemTime(Date.now() + 1000 * 60 * 30)
+    // 30 minutes asleep, then the 30 missed intervals fire at once
+    vi.setSystemTime(Date.now() + 30 * MINUTE)
     for (let i = 0; i < 30; ++i) {
-      vi.advanceTimersByTime(60 * 1000)
-      vi.setSystemTime(Date.now() - 1000 * 60)
+      vi.advanceTimersByTime(MINUTE)
+      vi.setSystemTime(Date.now() - MINUTE)
     }
+    vi.setSystemTime(Date.now() + MINUTE)
 
-    vi.setSystemTime(Date.now() + 1000 * 60) // undo the last offset
-    vi.advanceTimersByTime(60 * 1000)
-    expect(stub).to.have.been.calledTwice
+    vi.advanceTimersByTime(5 * MINUTE)
+
+    expect(stub).to.have.been.calledOnce
   })
 })
