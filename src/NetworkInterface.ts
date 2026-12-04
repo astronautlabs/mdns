@@ -7,6 +7,7 @@ import { Mutex } from './Mutex.js'
 
 import * as misc from './misc.js'
 import { Platform } from './Platform.js'
+import { debug } from './log.js'
 import { NetworkPort } from './NetworkPort.js'
 import { ResourceRecord } from './ResourceRecord.js'
 
@@ -242,8 +243,11 @@ export class NetworkInterface extends EventEmitter {
         ;[...new Set(addresses)].forEach((address) => {
           try {
             socket.addMembership(MDNS_ADDRESS.IPv4, address)
-          } catch (e) {
-            console.error(`Fatal error: Could not add membership to interface ${address}`, e)
+          } catch (err) {
+            // EADDRINUSE: the group is already joined on this interface
+            if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+              debug(`Could not add membership on ${address}: ${String(err)}`)
+            }
           }
         })
 

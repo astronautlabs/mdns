@@ -224,6 +224,22 @@ describe('NetworkInterface', function () {
       expect(createSocket).to.have.been.calledWith('udp4')
     })
 
+    it('should not write to the console when a membership fails', async () => {
+      const { networkInterface, socket } = harness()
+      const consoleError = sinon.spy(console, 'error')
+      socket.addMembership.throws(Object.assign(new Error('in use'), { code: 'EADDRINUSE' }))
+
+      try {
+        emitSocketListening(socket)
+        await bindSocket(networkInterface)
+      } finally {
+        consoleError.restore()
+      }
+
+      expect(socket.addMembership).to.have.been.called
+      expect(consoleError).to.not.have.been.called
+    })
+
     it('should `setMulticastInterface` if needed', async () => {
       const { networkInterface, socket } = harness('Ethernet', '169.254.100.175')
 
