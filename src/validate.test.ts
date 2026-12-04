@@ -106,8 +106,12 @@ describe('validate', function () {
       expect(() => validate.txt(1234)).to.throw()
     })
 
-    it('should throw if a key is > 9 bytes', function () {
-      expect(() => validate.txt({ '0123456789': '' })).to.throw()
+    it('should accept a key longer than 9 bytes', function () {
+      expect(() => validate.txt({ '0123456789': '' })).to.not.throw()
+    })
+
+    it('should throw on an empty key', function () {
+      expect(() => validate.txt({ '': 'value' })).to.throw()
     })
 
     it('should throw if a key contains a "="', function () {

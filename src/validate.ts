@@ -121,8 +121,13 @@ export function txt(obj: unknown) {
     let size = Buffer.byteLength(key)
 
     // keys
+    // RFC 6763 6.4 only recommends keys of nine characters or fewer
     if (Buffer.byteLength(key) > 9) {
-      throw new ValidationError(`Key '${key}' in TXT is > 9 chars`)
+      debug(`Key '${key}' in TXT is > 9 chars`)
+    }
+
+    if (!key.length) {
+      throw new ValidationError('TXT has an empty key')
     }
 
     if (~key.indexOf('=')) {
