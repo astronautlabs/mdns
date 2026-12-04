@@ -15,6 +15,10 @@ import type { Packet } from './Packet.js'
 import type { PTRRecord } from './ResourceRecord.js'
 const ONE_SECOND = 1000
 
+// RFC 6762 7.2: wait 400-500 ms for the rest of a truncated query's known answers
+const TRUNCATED_WAIT_MIN_MS = 400
+const TRUNCATED_WAIT_MAX_MS = 500
+
 /**
  * Make ids, just to keep track of which responder is which in debug messages
  */
@@ -300,6 +304,7 @@ export class Responder extends StateMachine {
         // [debug]: Responder stopping (${this._id});
 
         this._timers.clear()
+        this._truncated.clear()
         this._conflicts.clear()
         this._stopActives()
         this._removeListeners()
@@ -573,10 +578,44 @@ export class Responder extends StateMachine {
    * the responders records match the questions.
    */
   _onQuery(packet: Packet) {
+    const key = `${packet.origin.address}:${packet.origin.port}`
+    const pending = this._truncated.get(key)
+
+    // A truncated query's known answers continue in the packets that follow
+    // from the same host (RFC 6762 7.2), so wait for those before answering.
+    if (pending && !packet.questions.length) {
+      pending.knownAnswers.push(...packet.answers)
+      return
+    }
+
+    if (packet.header.TC) {
+      this._truncated.set(key, { packet, knownAnswers: [...packet.answers] })
+
+      const delay =
+        TRUNCATED_WAIT_MIN_MS + Math.random() * (TRUNCATED_WAIT_MAX_MS - TRUNCATED_WAIT_MIN_MS)
+
+      this._timers.set(
+        `truncated ${key}`,
+        () => {
+          const query = this._truncated.get(key)
+          this._truncated.delete(key)
+          if (query && this.state === 'responding') this._answer(query.packet, query.knownAnswers)
+        },
+        delay
+      )
+      return
+    }
+
+    this._answer(packet, packet.answers)
+  }
+
+  private _truncated = new Map<string, { packet: Packet; knownAnswers: ResourceRecord[] }>()
+
+  private _answer(packet: Packet, answers: ResourceRecord[]) {
     const intf = this._interface
     const name = this._fullname
     const records = this._records
-    const knownAnswers = new RecordCollection<ResourceRecord>(packet.answers)
+    const knownAnswers = new RecordCollection<ResourceRecord>(answers)
 
     const multicast: ResourceRecord[] = []
     const unicast: ResourceRecord[] = []

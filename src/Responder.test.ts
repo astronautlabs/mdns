@@ -483,6 +483,48 @@ describe('Responder', () => {
   })
 
   describe('#_onQuery()', () => {
+    function truncatedQuery() {
+      const origin = { address: '192.168.1.9', port: 5353 }
+      const first = new Packet(undefined, origin)
+      first.setQuestions([new QueryRecord({ name: fullname, qtype: RType.SRV })])
+      first.header.TC = 1
+
+      const rest = new Packet(undefined, origin)
+      rest.setAnswers([SRV_1])
+
+      return { first, rest }
+    }
+
+    it('should wait for the known answers of a truncated query', () => {
+      const { responder, probe } = harness(records, bridgeable)
+      responder.start()
+      probe.emit('complete')
+      const answer = sinon.spy(responder as any, '_answer')
+      const { first, rest } = truncatedQuery()
+
+      responder._onQuery(first)
+      responder._onQuery(rest)
+      expect(answer).to.not.have.been.called
+
+      vi.advanceTimersByTime(500)
+
+      expect(answer).to.have.been.calledOnceWith(first, [SRV_1])
+      responder.stop()
+    })
+
+    it('should drop a truncated query when it stops meanwhile', () => {
+      const { responder, probe } = harness(records, bridgeable)
+      responder.start()
+      probe.emit('complete')
+      const answer = sinon.spy(responder as any, '_answer')
+
+      responder._onQuery(truncatedQuery().first)
+      responder.stop()
+      vi.advanceTimersByTime(500)
+
+      expect(answer).to.not.have.been.called
+    })
+
     it('should do nothing with empty query packets', () => {
       const { responder } = harness(records, bridgeable)
       const createMulticastResponse = sinon.spy(responder as any, 'createMulticastResponse')
