@@ -2,3 +2,5 @@ dist/
 coverage/
 package-lock.json
 test-data/
+# rewritten by release-please in every release PR
+.release-please-manifest.json
