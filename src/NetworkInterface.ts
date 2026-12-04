@@ -1,4 +1,5 @@
 import * as dgram from 'dgram'
+import type * as os from 'os'
 
 import { Packet } from './Packet.js'
 import { EventEmitter } from 'node:events'
@@ -82,6 +83,38 @@ function inSubnet(ip: number, { network, mask }: Subnet) {
   return (ip & mask) >>> 0 === (network & mask) >>> 0
 }
 
+function ipv6ToBigInt(ip: string) {
+  const [head = '', tail] = ip.split('%')[0]!.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right]
+
+  return groups.reduce((n, group) => (n << 16n) | BigInt(parseInt(group || '0', 16)), 0n)
+}
+
+/** An IPv6 network as its address and netmask. */
+interface Subnet6 {
+  network: bigint
+  mask: bigint
+}
+
+/** The zone of a scoped IPv6 address ("fe80::1%eth0" -> "eth0"). */
+function zoneOf(address: string) {
+  return address.split('%')[1]
+}
+
+/** How an interface is named in an IPv6 scope: its name, on Windows its index. */
+function scopeOf(name: string, addr: os.NetworkInterfaceInfo) {
+  return process.platform === 'win32' && addr.family === 'IPv6' ? String(addr.scopeid) : name
+}
+
+function isExternalIPv6({ family, internal }: os.NetworkInterfaceInfo) {
+  return family === 'IPv6' && !internal
+}
+
 function findInterfaceName(address: string) {
   const interfaces = Platform.getNetworkInterfaces()
 
@@ -106,6 +139,7 @@ export class NetworkInterface extends EventEmitter {
     // [debug]: Creating new NetworkInterface on '${this._id}'
 
     this._id = name || 'INADDR_ANY'
+    this._named = !!name
     this._multicastAddr = address
 
     // incoming / outgoing records
@@ -123,8 +157,10 @@ export class NetworkInterface extends EventEmitter {
   protected _isBound = false
   protected _sockets: dgram.Socket[] = []
   private _mutex = new Mutex()
+  private _named: boolean
   private _multicastAddr?: string
   private _subnets: Subnet[] = []
+  private _subnets6: Subnet6[] = []
   private _addressSnapshot = ''
   private _networkHandler = () => this._onNetworkChange()
   cache: ExpiringRecordCollection
@@ -173,10 +209,15 @@ export class NetworkInterface extends EventEmitter {
       }
 
       name = specific
-      address = Platform.getNetworkInterfaces()[name]?.find((a) => a.family === 'IPv4')?.address
+      const addresses = Platform.getNetworkInterfaces()[name] ?? []
+      address = addresses.find((a) => a.family === 'IPv4')?.address
+
+      if (!address && !addresses.some(isExternalIPv6)) {
+        throw new Error(`Interface matching '${specific}' not found`)
+      }
     }
 
-    if (!name || !address) {
+    if (!name) {
       throw new Error(`Interface matching '${specific}' not found`)
     }
 
@@ -240,7 +281,8 @@ export class NetworkInterface extends EventEmitter {
 
   protected createSocket(type: dgram.SocketType) {
     //console.log(`Creating socket...`);
-    return dgram.createSocket({ type, reuseAddr: true })
+    // IPv6-only, so IPv4 group traffic is not received twice as mapped addresses
+    return dgram.createSocket({ type, reuseAddr: true, ipv6Only: type === 'udp6' })
   }
 
   protected _bindSocket() {
@@ -279,8 +321,78 @@ export class NetworkInterface extends EventEmitter {
       socket.bind({ address: '0.0.0.0', port: MDNS_PORT })
     })
 
-    return promise.then(() => {
-      isPending = false
+    return promise
+      .then(() => {
+        isPending = false
+      })
+      .then(() => this._bindSocket6())
+  }
+
+  /**
+   * Adds an IPv6 socket on ff02::fb beside the IPv4 one. Hosts and containers
+   * without IPv6 are common, so if it cannot be opened the interface runs on
+   * IPv4 alone, and an error on it later closes only this socket.
+   */
+  protected _bindSocket6() {
+    return new Promise<void>((resolve) => {
+      let socket: dgram.Socket
+      let isPending = true
+
+      const unavailable = (err: unknown) => {
+        isPending = false
+        debug(`${this._id}: no IPv6 socket: ${String(err)}`)
+        resolve()
+      }
+
+      try {
+        socket = this.createSocket('udp6')
+      } catch (err) {
+        unavailable(err)
+        return
+      }
+
+      const close = () => {
+        socket.removeAllListeners()
+        try {
+          socket.close()
+        } catch {
+          // already closed
+        }
+      }
+
+      socket.on('error', (err) => {
+        if (isPending) {
+          close()
+          unavailable(err)
+          return
+        }
+        debug(`${this._id}: IPv6 socket closed: ${String(err)}`)
+        this._sockets = this._sockets.filter((s) => s !== socket)
+        close()
+      })
+
+      socket.on('close', () => {
+        this._sockets = this._sockets.filter((s) => s !== socket)
+      })
+
+      socket.on('message', (msg, rinfo) => this._onMessage(msg, rinfo))
+
+      socket.on('listening', () => {
+        isPending = false
+        socket.setMulticastLoopback(true)
+        socket.setMulticastTTL(255)
+
+        this._joinGroup(socket)
+        this._sockets.push(socket)
+        resolve()
+      })
+
+      try {
+        socket.bind({ address: '::', port: MDNS_PORT })
+      } catch (err) {
+        close()
+        unavailable(err)
+      }
     })
   }
 
@@ -291,14 +403,14 @@ export class NetworkInterface extends EventEmitter {
    * interface that was stopped and bound again.
    */
   private _followAddress() {
-    if (!this._multicastAddr) return
+    if (!this._named) return
 
     const ipv4 = (Platform.getNetworkInterfaces()[this._id] ?? []).filter(
       (addr) => addr.family === 'IPv4'
     )
 
-    if (ipv4.length && !ipv4.some((addr) => addr.address === this._multicastAddr)) {
-      this._multicastAddr = ipv4[0]!.address
+    if (!ipv4.some((addr) => addr.address === this._multicastAddr)) {
+      this._multicastAddr = ipv4[0]?.address
     }
   }
 
@@ -308,6 +420,13 @@ export class NetworkInterface extends EventEmitter {
    * host. Joining again is harmless, so this also runs when addresses change.
    */
   private _joinGroup(socket: dgram.Socket) {
+    this._subnets6 = this._ownSubnets6()
+
+    if (socket.address().family === 'IPv6') {
+      this._joinGroup6(socket)
+      return
+    }
+
     if (this._multicastAddr) {
       try {
         socket.setMulticastInterface(this._multicastAddr)
@@ -316,8 +435,9 @@ export class NetworkInterface extends EventEmitter {
       }
     }
 
-    const addresses = this._multicastAddr
-      ? [this._multicastAddr]
+    const own = this._multicastAddr ? [this._multicastAddr] : []
+    const addresses = this._named
+      ? own
       : Object.values(Platform.getNetworkInterfaces())
           .flatMap((addrs) => addrs ?? [])
           .filter((addr) => addr.family === 'IPv4')
@@ -337,10 +457,43 @@ export class NetworkInterface extends EventEmitter {
     })
   }
 
+  /**
+   * The IPv6 counterpart: a named interface sends from and joins on its own
+   * scope, the shared one joins on every interface with an external IPv6
+   * address.
+   */
+  private _joinGroup6(socket: dgram.Socket) {
+    const interfaces = Platform.getNetworkInterfaces()
+    const names = this._named ? [this._id] : Object.keys(interfaces)
+
+    const scopes = names.flatMap((name) => {
+      const addr = (interfaces[name] ?? []).find(isExternalIPv6)
+      return addr ? [scopeOf(name, addr)] : []
+    })
+
+    if (this._named && scopes[0]) {
+      try {
+        socket.setMulticastInterface(`::%${scopes[0]}`)
+      } catch (err) {
+        debug(`Could not send IPv6 from ${this._id}: ${String(err)}`)
+      }
+    }
+
+    scopes.forEach((scope) => {
+      try {
+        socket.addMembership(MDNS_ADDRESS.IPv6, `::%${scope}`)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+          debug(`Could not add IPv6 membership on ${scope}: ${String(err)}`)
+        }
+      }
+    })
+  }
+
   /** The addresses this interface answers for, compared to notice a change. */
   private _ownAddresses() {
     const interfaces = Platform.getNetworkInterfaces()
-    const own = this._multicastAddr ? { [this._id]: interfaces[this._id] } : interfaces
+    const own = this._named ? { [this._id]: interfaces[this._id] } : interfaces
 
     return JSON.stringify(own)
   }
@@ -370,11 +523,14 @@ export class NetworkInterface extends EventEmitter {
    * Empty for the shared interface, which takes packets from every network.
    */
   private _ownSubnets(): Subnet[] {
-    if (!this._multicastAddr) return []
+    if (!this._named) return []
 
     const own = (Platform.getNetworkInterfaces()[this._id] ?? [])
-      .filter((addr) => addr.family === 'IPv4' && addr.netmask)
-      .map((addr) => ({ network: ipv4ToInt(addr.address), mask: ipv4ToInt(addr.netmask) }))
+      .filter((addr) => addr.family === 'IPv4')
+      .map((addr) => ({
+        network: ipv4ToInt(addr.address),
+        mask: ipv4ToInt(addr.netmask || '255.255.255.255')
+      }))
 
     return own.length ? [...own, LINK_LOCAL] : []
   }
@@ -385,10 +541,36 @@ export class NetworkInterface extends EventEmitter {
    * host, so a named interface keeps only those from its own networks.
    */
   private _isFromOwnNetwork(address: string) {
-    if (!this._subnets.length || !isIPv4(address)) return true
+    if (!this._named) return true
 
-    const ip = ipv4ToInt(address)
-    return this._subnets.some((subnet) => inSubnet(ip, subnet))
+    if (isIPv4(address)) {
+      const ip = ipv4ToInt(address)
+      return this._subnets.some((subnet) => inSubnet(ip, subnet))
+    }
+
+    // a link-local origin names the interface it arrived on
+    const zone = zoneOf(address)
+    if (zone !== undefined) return this._isOwnZone(zone)
+
+    const ip = ipv6ToBigInt(address)
+    return this._subnets6.some(({ network, mask }) => (ip & mask) === (network & mask))
+  }
+
+  private _isOwnZone(zone: string) {
+    const own = Platform.getNetworkInterfaces()[this._id] ?? []
+    return zone === this._id || own.some((addr) => String(addr.scopeid) === zone)
+  }
+
+  /** The IPv6 networks of a named interface, for origins that carry no zone. */
+  private _ownSubnets6(): Subnet6[] {
+    if (!this._named) return []
+
+    return (Platform.getNetworkInterfaces()[this._id] ?? [])
+      .filter((addr) => addr.family === 'IPv6' && addr.netmask)
+      .map((addr) => ({
+        network: ipv6ToBigInt(addr.address),
+        mask: ipv6ToBigInt(addr.netmask)
+      }))
   }
 
   /**

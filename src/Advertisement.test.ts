@@ -739,6 +739,20 @@ describe('Advertisement', () => {
       expect(created).to.deep.equal(['Ethernet', 'Wi-Fi'])
     })
 
+    it('should advertise on interfaces with only a routable IPv6 address', () => {
+      ;(Platform.getNetworkInterfaces as sinon.SinonStub).returns({
+        ...INTERFACES,
+        tun0: [{ ...INTERFACES['Ethernet']![0]!, address: '2001:db8::5' }],
+        veth1: [{ ...INTERFACES['Ethernet']![0]!, address: 'fe80::1' }]
+      })
+      const { ad, created } = fanOut()
+
+      ad.start()
+
+      expect(created).to.deep.equal(['Ethernet', 'Wi-Fi', 'tun0'])
+      ad.stop(true)
+    })
+
     it('should use only the given interface', () => {
       const { ad, created } = fanOut({ interface: 'Wi-Fi' })
 

@@ -525,13 +525,17 @@ export class Advertisement extends EventEmitter {
 
   /**
    * The interfaces an advertisement without a given interface runs on: those
-   * with an external IPv4 address.
+   * with an external IPv4 address or a routable IPv6 one. Link-local IPv6
+   * alone does not count, as every virtual interface of containers has it.
    */
   protected interfaceNames() {
     const interfaces = Platform.getNetworkInterfaces()
 
     return Object.keys(interfaces).filter((name) =>
-      interfaces[name]?.some(({ family, internal }) => family === 'IPv4' && !internal)
+      interfaces[name]?.some(
+        ({ family, address, internal }) =>
+          !internal && (family === 'IPv4' || !address.toLowerCase().startsWith('fe80:'))
+      )
     )
   }
 
@@ -603,7 +607,7 @@ export class Advertisement extends EventEmitter {
 
             if (packet.isLocal() && packet.equals(queryPacket)) {
               const defaultAddresses = Object.values(Platform.getNetworkInterfaces()).find((intf) =>
-                intf?.some(({ address }) => address === packet.origin.address)
+                intf?.some(({ address }) => address === packet.origin.address.split('%')[0])
               )
 
               if (defaultAddresses) {

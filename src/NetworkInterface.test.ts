@@ -199,7 +199,8 @@ describe('NetworkInterface', function () {
       socket.address.returns(<any>{})
 
       class NetworkInterfaceWithMocks extends NetworkInterface {
-        protected createSocket(_type: dgram.SocketType): Socket {
+        protected createSocket(type: dgram.SocketType): Socket {
+          if (type === 'udp6') throw new Error('no IPv6 in this test')
           return socket
         }
       }
@@ -345,7 +346,8 @@ describe('NetworkInterface', function () {
       socket.bind.callsFake(<any>(() => socket.emit('listening')))
 
       class WithSocket extends NetworkInterface {
-        protected createSocket(_type: dgram.SocketType): Socket {
+        protected createSocket(type: dgram.SocketType): Socket {
+          if (type === 'udp6') throw new Error('no IPv6 in this test')
           return socket
         }
       }
@@ -405,6 +407,150 @@ describe('NetworkInterface', function () {
       networkWatcher.check()
 
       expect(changed).to.not.have.been.called
+    })
+  })
+
+  describe('over IPv6', function () {
+    const stub = Platform.getNetworkInterfaces as sinon.SinonStub
+    // IPv6 scopes are interface names, on Windows interface indexes
+    const SCOPE_IDS: Record<string, number> = { Ethernet: 11, 'Wi-Fi': 12, Tunnel: 13 }
+    const scope = (name: string) => `::%${process.platform === 'win32' ? SCOPE_IDS[name] : name}`
+    const withScope = (name: string, addrs: object[]) =>
+      addrs.map((addr) => ({ ...addr, scopeid: SCOPE_IDS[name] }))
+
+    const withIPv6 = {
+      ...interfaceAddresses,
+      Ethernet: withScope('Ethernet', interfaceAddresses.Ethernet),
+      'Wi-Fi': withScope('Wi-Fi', [
+        ...interfaceAddresses['Wi-Fi'],
+        {
+          address: '2001:db8:1::5',
+          family: 'IPv6',
+          netmask: 'ffff:ffff:ffff:ffff::',
+          internal: false
+        }
+      ]),
+      Tunnel: withScope('Tunnel', [
+        { address: 'fd00:aa::1', family: 'IPv6', netmask: 'ffff:ffff:ffff:ffff::', internal: false }
+      ])
+    }
+
+    function sockets(v6Fails?: 'create' | 'bind') {
+      stub.returns(withIPv6)
+      const v4 = Fake.Socket()
+      v4.address.returns(<any>{ family: 'IPv4' })
+      v4.bind.callsFake(<any>(() => v4.emit('listening')))
+
+      const v6 = Fake.Socket()
+      v6.address.returns(<any>{ family: 'IPv6' })
+      v6.bind.callsFake(<any>(() => {
+        if (v6Fails === 'bind')
+          v6.emit('error', Object.assign(new Error('no'), { code: 'EAFNOSUPPORT' }))
+        else v6.emit('listening')
+      }))
+
+      class WithSockets extends NetworkInterface {
+        protected createSocket(type: dgram.SocketType): Socket {
+          if (type === 'udp4') return v4
+          if (v6Fails === 'create') throw new Error('IPv6 not supported')
+          return v6
+        }
+      }
+
+      return { v4, v6, WithSockets }
+    }
+
+    afterEach(() => stub.returns(interfaceAddresses))
+
+    it('should join ff02::fb on its own scope for a named interface', async () => {
+      const { v6, WithSockets } = sockets()
+      const networkInterface = new WithSockets('Wi-Fi', '192.168.1.5')
+
+      await networkInterface.bind()
+
+      expect(v6.setMulticastInterface).to.have.been.calledWith(scope('Wi-Fi'))
+      expect(v6.addMembership).to.have.been.calledOnceWith('FF02::FB', scope('Wi-Fi'))
+      expect((networkInterface as any)._sockets).to.have.lengthOf(2)
+      networkInterface.stop()
+    })
+
+    it('should join ff02::fb on every interface with IPv6 for the shared interface', async () => {
+      const { v6, WithSockets } = sockets()
+      const networkInterface = new WithSockets()
+
+      await networkInterface.bind()
+
+      expect(v6.addMembership)
+        .to.have.been.calledThrice.calledWith('FF02::FB', scope('Ethernet'))
+        .calledWith('FF02::FB', scope('Wi-Fi'))
+        .calledWith('FF02::FB', scope('Tunnel'))
+      networkInterface.stop()
+    })
+
+    it('should run on IPv4 alone when there is no IPv6', async () => {
+      for (const failure of ['create', 'bind'] as const) {
+        const { v4, WithSockets } = sockets(failure)
+        const networkInterface = new WithSockets()
+
+        await networkInterface.bind()
+
+        expect((networkInterface as any)._sockets).to.deep.equal([v4])
+        networkInterface.stop()
+      }
+    })
+
+    it('should close only the IPv6 socket when it fails later', async () => {
+      const { v4, v6, WithSockets } = sockets()
+      const networkInterface = new WithSockets()
+      const onError = sinon.spy()
+      networkInterface.on('error', onError)
+
+      await networkInterface.bind()
+      v6.emit('error', new Error('gone'))
+
+      expect((networkInterface as any)._sockets).to.deep.equal([v4])
+      expect(onError).to.not.have.been.called
+      networkInterface.stop()
+    })
+
+    it('should be found by the name of an interface with only IPv6', () => {
+      stub.returns(withIPv6)
+      expect(NetworkInterface.get('Tunnel').id).to.equal('Tunnel')
+    })
+
+    describe('on a named interface', () => {
+      const query = new Packet().setQuestions([new QueryRecord({ name: 'TXT' })]).toBuffer()
+
+      async function received(address: string) {
+        const { WithSockets } = sockets()
+        const networkInterface = new WithSockets('Wi-Fi', '192.168.1.5')
+        await networkInterface.bind()
+
+        const onQuery = sinon.spy()
+        networkInterface.on('query', onQuery)
+        networkInterface._onMessage(query, { address, port: 5353, family: 'IPv6', size: 0 })
+        networkInterface.stop()
+
+        return onQuery.called
+      }
+
+      it('should take link-local packets that arrived on it', async () => {
+        expect(await received('fe80::99%Wi-Fi')).to.be.true
+        expect(await received('fe80::99%12')).to.be.true
+      })
+
+      it('should drop link-local packets of other interfaces', async () => {
+        expect(await received('fe80::99%Ethernet')).to.be.false
+        expect(await received('fe80::99%11')).to.be.false
+      })
+
+      it('should take packets from its own IPv6 network', async () => {
+        expect(await received('2001:db8:1::77')).to.be.true
+      })
+
+      it('should drop packets from other IPv6 networks', async () => {
+        expect(await received('2001:db8:2::77')).to.be.false
+      })
     })
   })
 
@@ -517,7 +663,8 @@ describe('NetworkInterface', function () {
         socket.address.returns(<any>{})
 
         class Named extends NetworkInterface {
-          protected createSocket(_type: dgram.SocketType): Socket {
+          protected createSocket(type: dgram.SocketType): Socket {
+            if (type === 'udp6') throw new Error('no IPv6 in this test')
             return socket
           }
         }
