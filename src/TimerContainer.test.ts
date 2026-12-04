@@ -35,6 +35,20 @@ describe('TimerContainer', () => {
     })
   })
 
+  describe('very long delays', () => {
+    it('should not fire at once for delays past what setTimeout can hold', () => {
+      const context = { fn: sinon.stub(), lazy: sinon.stub() }
+      const timers = new TimerContainer(context)
+
+      timers.set(() => context.fn(), 146811648000)
+      timers.setLazy(() => context.lazy(), 146811648000)
+
+      vi.advanceTimersByTime(1000)
+      expect(context.fn).to.not.have.been.called
+      expect(context.lazy).to.not.have.been.called
+    })
+  })
+
   describe('.setLazy', () => {
     it('should add a timer that fires', () => {
       const context = { fn: sinon.stub() }

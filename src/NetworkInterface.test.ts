@@ -89,6 +89,10 @@ describe('NetworkInterface', function () {
   })
 
   describe('#constructor()', function () {
+    it('should allow any number of listeners (one interface serves every service)', function () {
+      expect(new NetworkInterface().getMaxListeners()).to.equal(0)
+    })
+
     it('should init with proper defaults', function () {
       const networkInterface = new NetworkInterface()
 

@@ -81,7 +81,9 @@ export class NetworkInterface extends EventEmitter {
   constructor(name?: string, address?: string) {
     super()
 
-    this.setMaxListeners(50)
+    // One interface is shared by every advertisement, browser, query and
+    // response on it, so its listener count grows with the host's services.
+    this.setMaxListeners(0)
 
     // [debug]: Creating new NetworkInterface on '${this._id}'
 

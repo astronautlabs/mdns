@@ -3,8 +3,13 @@ const uniqueId = () => String(++counter)
 
 type TimerArgs = [fn: () => void, delay: number] | [id: string, fn: () => void, delay: number]
 
+// setTimeout fires after 1 ms for anything longer (about 24.8 days), so a
+// record with a huge TTL from another device would expire at once
+const MAX_DELAY_MS = 0x7fffffff
+
 function withId(args: TimerArgs): [string, () => void, number] {
-  return args.length === 3 ? args : [uniqueId(), ...args]
+  const [id, fn, delay] = args.length === 3 ? args : [uniqueId(), ...args]
+  return [id, fn, Math.min(delay, MAX_DELAY_MS)]
 }
 
 /**
