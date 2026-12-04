@@ -1,4 +1,4 @@
-import { describe, it, beforeEach, afterEach } from 'vitest'
+import { describe, it, beforeEach, afterEach, vi } from 'vitest'
 import { withDone } from './test-mocks.js'
 import * as os from 'os'
 import { expect } from 'chai'
@@ -199,7 +199,8 @@ describe('Advertisement', () => {
       withDone((done) => {
         const { ad } = harness('_http._tcp', 1234)
 
-        sinon.stub(ad as any, '_getDefaultID').returns(Promise.reject())
+        sinon.stub(ad as any, '_getDefaultID').returns(Promise.resolve())
+        sinon.stub(ad as any, '_advertiseHostname').returns(Promise.reject(new Error('broken')))
 
         ad.on('error', () => done())
         ad.start()
@@ -314,23 +315,77 @@ describe('Advertisement', () => {
 
         // one call of _advertiseService for start, another for the restart
         let count = 0
-        const complete = () => {
-          ++count === 2 && done()
+        const advertised = () => {
+          if (++count === 1) {
+            ;(ad as any)._serviceResponder = responder
+            ;(ad as any)._hostnameResponder = responder
+            sleep.emit('wake')
+            expect(responder.stop).to.have.been.calledTwice
+          } else {
+            done()
+          }
         }
-
-        ;(ad as any)._serviceResponder = responder
-        ;(ad as any)._hostnameResponder = responder
 
         sinon.stub(ad as any, '_getDefaultID').returns(Promise.resolve())
         sinon.stub(ad as any, '_advertiseHostname').returns(Promise.resolve())
-        sinon.stub(ad as any, '_advertiseService').callsFake(() => complete())
+        sinon.stub(ad as any, '_advertiseService').callsFake(advertised)
 
         ad.start()
-        sleep.emit('wake')
-
-        expect(responder.stop).to.have.been.calledTwice
       })
     )
+  })
+
+  describe('#_waitForDefaultID()', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('should retry until the default route is found', async () => {
+      vi.useFakeTimers()
+      const { ad } = harness('_http._tcp', 1234)
+      const getDefaultID = sinon.stub(ad as any, '_getDefaultID')
+      getDefaultID.onFirstCall().rejects(new Error('no network'))
+      getDefaultID.onSecondCall().rejects(new Error('no network'))
+      getDefaultID.onThirdCall().resolves()
+
+      const waiting = (ad as any)._waitForDefaultID()
+      await vi.advanceTimersByTimeAsync(1000 + 2000)
+      await waiting
+
+      expect(getDefaultID).to.have.been.calledThrice
+    })
+
+    it('should start without an error once a network appears', async () => {
+      vi.useFakeTimers()
+      const { ad } = harness('_http._tcp', 1234)
+      const getDefaultID = sinon.stub(ad as any, '_getDefaultID')
+      getDefaultID.onFirstCall().rejects(new Error('no network'))
+      getDefaultID.resolves()
+      const advertiseHostname = sinon.stub(ad as any, '_advertiseHostname').resolves()
+      sinon.stub(ad as any, '_advertiseService')
+      const onError = sinon.spy()
+      ad.on('error', onError)
+
+      ad.start()
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(advertiseHostname).to.have.been.calledOnce
+      expect(onError).to.not.have.been.called
+    })
+
+    it('should stop retrying, without an error, when stopped', async () => {
+      vi.useFakeTimers()
+      const { ad } = harness('_http._tcp', 1234)
+      const getDefaultID = sinon.stub(ad as any, '_getDefaultID').rejects(new Error('no network'))
+      const onError = sinon.spy()
+      ad.on('error', onError)
+
+      ad.start()
+      await vi.advanceTimersByTimeAsync(0)
+      ad.stop()
+      await vi.advanceTimersByTimeAsync(60 * 1000)
+
+      expect(getDefaultID).to.have.been.calledOnce
+      expect(onError).to.not.have.been.called
+    })
   })
 
   describe('#_getDefaultID()', () => {

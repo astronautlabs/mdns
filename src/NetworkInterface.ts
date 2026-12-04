@@ -14,6 +14,19 @@ import { ResourceRecord } from './ResourceRecord.js'
 const MDNS_PORT = 5353
 const MDNS_ADDRESS = { IPv4: '224.0.0.251', IPv6: 'FF02::FB' }
 
+// Send failures that only mean the network is down or not reachable right now
+// (cable out, WiFi lost, no route yet). Queries and responses repeat on their
+// own, so these must not shut the interface down.
+const TRANSIENT_SEND_ERRORS = new Set([
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ENETDOWN',
+  'EHOSTDOWN',
+  'EADDRNOTAVAIL',
+  'ENOBUFS',
+  'EPERM'
+])
+
 /**
  * IP should be considered as internal when:
  * ::1 - IPv6  loopback
@@ -391,8 +404,16 @@ export class NetworkInterface extends EventEmitter {
           return
         }
 
+        const code = (err as NodeJS.ErrnoException).code ?? ''
+
+        if (TRANSIENT_SEND_ERRORS.has(code)) {
+          debug(`${this._id}: could not send to ${address}: ${code}`)
+          done?.()
+          return
+        }
+
         // any other error goes to the handler:
-        if ((err as NodeJS.ErrnoException).code !== 'EMSGSIZE') {
+        if (code !== 'EMSGSIZE') {
           this._onError(err)
           return
         }

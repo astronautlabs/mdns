@@ -548,6 +548,23 @@ describe('NetworkInterface', function () {
       expect(networkInterface.send).to.have.callCount(3) // first call + 2 more for each half
     })
 
+    it('should keep running when the network is unreachable', function () {
+      const { networkInterface, socket } = harness()
+      const onError = sinon.spy()
+      networkInterface.on('error', onError)
+
+      socket.send.yields(Object.assign(new Error('unreachable'), { code: 'ENETUNREACH' }))
+
+      const packet = new Packet()
+      packet.setQuestions([question])
+      const sent = sinon.spy()
+      networkInterface.send(packet, undefined, sent)
+
+      expect(onError).to.not.have.been.called
+      expect(sent).to.have.been.calledOnce
+      expect((networkInterface as any)._isBound).to.be.true
+    })
+
     it(
       'should _onError for anything else',
       withDone((done) => {

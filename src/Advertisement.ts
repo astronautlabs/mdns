@@ -21,8 +21,16 @@ import { NetworkInterface } from './NetworkInterface.js'
 import { RType } from './constants.js'
 import { Address } from './Address.js'
 import { Platform } from './Platform.js'
+import { debug } from './log.js'
 
 const STATE = { STOPPED: 'stopped', STARTED: 'started' } as const
+
+const DEFAULT_ROUTE_TIMEOUT_MS = 500
+const DEFAULT_ROUTE_RETRY_MIN_MS = 1000
+const DEFAULT_ROUTE_RETRY_MAX_MS = 30 * 1000
+
+/** Rejects a start that was superseded by stop() or a restart; never reported. */
+class Cancelled extends Error {}
 
 /**
  * Options for the Advertisement constructor.
@@ -271,10 +279,10 @@ export class Advertisement extends EventEmitter {
 
     this._interface
       .bind()
-      .then(() => this._getDefaultID())
+      .then(() => this._waitForDefaultID())
       .then(() => this._advertiseHostname())
       .then(() => this._advertiseService())
-      .catch((err) => this._onError(err))
+      .catch((err) => (err instanceof Cancelled ? undefined : this._onError(err)))
       .then((err) => {
         if (callback) {
           return callback(err || undefined, this._state)
@@ -304,6 +312,8 @@ export class Advertisement extends EventEmitter {
   stop(forceImmediate = false, callback?: () => void) {
     //console.log(`[debug]: Stopping advertisement "${this._id}"...`);
     this._state = STATE.STOPPED
+    this._run++
+    this._cancelRetry()
 
     const shutdown = () => {
       this._hostnameResponder = null
@@ -398,10 +408,11 @@ export class Advertisement extends EventEmitter {
     this._serviceResponder = null
 
     // need to check if active interface has changed
-    this._getDefaultID()
+    this._cancelRetry()
+    this._waitForDefaultID()
       .then(() => this._advertiseHostname())
       .then(() => this._advertiseService())
-      .catch((err) => this._onError(err))
+      .catch((err) => (err instanceof Cancelled ? undefined : this._onError(err)))
   }
 
   private _getDefaultID() {
@@ -409,9 +420,9 @@ export class Advertisement extends EventEmitter {
 
     return new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
-        //console.log(`[debug]: Timed out getting default route (${this._id})`);
+        this._interface.off('query', handler)
         reject(new Error(`Timed out getting default route (${this._id})`))
-      }, 500)
+      }, DEFAULT_ROUTE_TIMEOUT_MS)
 
       const question = new QueryRecord({ name: misc.fqdn(this._hostname, this._tld) })
       const queryPacket = new Packet()
@@ -447,6 +458,48 @@ export class Advertisement extends EventEmitter {
   }
 
   private _queryHandler?: (packet: Packet) => void
+
+  /**
+   * Keeps looking for the default route until there is one: without a network
+   * (boot before the router, cable out) the first attempts time out.
+   */
+  private async _waitForDefaultID() {
+    const run = ++this._run
+
+    for (let delay = DEFAULT_ROUTE_RETRY_MIN_MS; ;) {
+      try {
+        await this._getDefaultID()
+        if (run !== this._run) throw new Cancelled()
+        return
+      } catch (err) {
+        if (err instanceof Cancelled) throw err
+        debug(`${String(err)}, retrying in ${delay} ms`)
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        if (run !== this._run) {
+          reject(new Cancelled())
+          return
+        }
+        const timer = setTimeout(() => {
+          this._cancelRetry = () => {}
+          resolve()
+        }, delay)
+        this._cancelRetry = () => {
+          clearTimeout(timer)
+          this._cancelRetry = () => {}
+          reject(new Cancelled())
+        }
+      })
+
+      delay = Math.min(delay * 2, DEFAULT_ROUTE_RETRY_MAX_MS)
+    }
+  }
+
+  private _cancelRetry: () => void = () => {}
+
+  /** Bumped by every start, restart and stop, so an older attempt can tell it was superseded. */
+  private _run = 0
 
   /**
    * Advertise the same hostname
