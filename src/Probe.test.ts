@@ -165,6 +165,20 @@ describe('Probe', function () {
       })
     )
 
+    it('should ignore conflicting answers from this machine (Bonjour/Avahi)', function () {
+      const probe = new Probe(intf, offswitch)
+      probe.add(C)
+
+      const incomingPacket = new Packet()
+      incomingPacket.setAnswers([conflict])
+      sinon.stub(incomingPacket, 'isLocal').returns(true)
+
+      sinon.stub(probe, 'emit')
+      probe._onAnswer(incomingPacket)
+
+      expect(probe.emit).to.not.have.been.called
+    })
+
     it('should ignore "conflicts" if packet was bridged', function () {
       const probe = new Probe(intf, offswitch)
       probe.add(C)

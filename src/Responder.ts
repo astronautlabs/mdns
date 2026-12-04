@@ -128,9 +128,10 @@ export class Responder extends StateMachine {
 
     // the part of the name that needs to be renamed on conflicts
     // eg: "Instance"
-    const instance = misc.parse(this._fullname).instance
-    if (!instance) throw Error('No instance name found in records')
-    this._instance = instance
+    const parts = misc.parse(this._fullname)
+    if (!parts.instance) throw Error('No instance name found in records')
+    this._instance = parts.instance
+    this._isHostname = !parts.protocol
 
     this._offswitch.setMaxListeners(50)
   }
@@ -238,7 +239,7 @@ export class Responder extends StateMachine {
       enter: () => {
         // [debug]: Had a conflict with "${this._instance}", renaming. (${this._id});
 
-        // Instance -> Instance (2)
+        // Instance -> Instance (2), host -> host-2
         const oldName = this._instance
         const newName = this._rename(oldName)
 
@@ -320,6 +321,7 @@ export class Responder extends StateMachine {
   _bridgeable: RecordCollection<ResourceRecord>
   _fullname: string
   _instance: string
+  private _isHostname: boolean
   _timers = new TimerContainer()
   _conflicts = new ConflictCounter()
 
@@ -494,7 +496,17 @@ export class Responder extends StateMachine {
    * "Instance" -> "Instance (2)"
    * "Instance (2)" -> "Instance (3)", etc.
    */
+  /**
+   * Next name to try after a conflict. Service instance names, which may hold
+   * spaces, become "Name (2)"; host names, which may not, become "host-2" as
+   * with Bonjour and Avahi.
+   */
   _rename(label: string) {
+    if (this._isHostname) {
+      const match = /^(.*)-(\d+)$/.exec(label)
+      return match ? `${match[1]}-${parseInt(match[2], 10) + 1}` : `${label}-2`
+    }
+
     const re = /\((\d+)\)$/ // match ' (#)'
 
     function nextSuffix(_match: string, n: string) {
@@ -683,6 +695,10 @@ export class Responder extends StateMachine {
       // [debug]: Fixing goodbyes, re-announcing records. (${this._id});
       return this._sendAnnouncement()
     }
+
+    // Bonjour/Avahi on this machine answer for the same host name with their
+    // own record set; that is not a conflict with another device.
+    if (packet.isLocal()) return
 
     const conflicts = records.getConflicts(incoming)
 

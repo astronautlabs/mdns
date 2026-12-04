@@ -5,7 +5,14 @@ import sinon from 'sinon'
 import _ from 'lodash'
 
 import { Packet } from './Packet.js'
-import { NSECRecord, PTRRecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import {
+  ARecord,
+  NSECRecord,
+  PTRRecord,
+  ResourceRecord,
+  SRVRecord,
+  TXTRecord
+} from './ResourceRecord.js'
 import { QueryRecord } from './QueryRecord.js'
 import { RType } from './constants.js'
 import { Responder } from './Responder.js'
@@ -359,6 +366,13 @@ describe('Responder', () => {
       const name = responder._rename('Name (2)')
       expect(name).to.equal('Name (3)')
     })
+
+    it('should rename host names without spaces: "host" -> "host-2" -> "host-3"', () => {
+      const host = harness([new ARecord({ name: 'host.local.', address: '1.1.1.1' })]).responder
+
+      expect(host._rename('host')).to.equal('host-2')
+      expect(host._rename('host-2')).to.equal('host-3')
+    })
   })
 
   describe('#_onProbe()', () => {
@@ -671,6 +685,20 @@ describe('Responder', () => {
       responder._onAnswer(packet)
 
       expect(responder.transition).to.have.been.calledWith('probing')
+    })
+
+    it('should ignore conflicting answers from this machine (Bonjour/Avahi)', () => {
+      const { responder } = harness(records, bridgeable)
+      sinon.stub(responder, 'transition')
+      sinon.stub(responder, '_sendAnnouncement')
+
+      const packet = new Packet()
+      packet.setAnswers([conflictingSRV])
+      sinon.stub(packet, 'isLocal').returns(true)
+
+      responder._onAnswer(packet)
+
+      expect(responder.transition).to.not.have.been.called
     })
 
     it('should re-announce "conflicting" bridged records', () => {

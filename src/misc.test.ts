@@ -17,6 +17,14 @@ describe('misc', function () {
     })
   })
 
+  describe('.hostLabel()', function () {
+    it('should keep only the first label', function () {
+      expect(misc.hostLabel('boat')).to.equal('boat')
+      expect(misc.hostLabel('boat.local.')).to.equal('boat')
+      expect(misc.hostLabel('boat.example.com')).to.equal('boat')
+    })
+  })
+
   describe('.parse()', function () {
     it('should do: Instance . _service . _protocol . domain .', function () {
       const input_1 = 'Instance._http._tcp.local.'

@@ -46,7 +46,8 @@ export interface AdvertisementOptions {
 
   /**
    * The hostname to use for the advertisement. When not provided, this is the OS' hostname.
-   * Should not include `.local`. Your service will be advertised on this hostname via a
+   * Only its first label is used, so `boat`, `boat.local` and `boat.example.com` all
+   * advertise `boat.local`. Your service will be advertised on this hostname via a
    * SRV record, and the hostname resolution record itself will be automatically advertised
    * based on the network interface in use (A/AAAA).
    */
@@ -128,7 +129,7 @@ export class Advertisement extends EventEmitter {
     this.subtypes = options.subtypes ? options.subtypes : serviceType.subtypes
     this.port = port
     this._instanceName = options.name || misc.hostname()
-    this._hostname = options.host || misc.hostname()
+    this._hostname = options.host ? misc.hostLabel(options.host) : misc.hostname()
     this._txt = options.txt || {}
 
     this._tld = 'local'
@@ -253,7 +254,7 @@ export class Advertisement extends EventEmitter {
    * If the given hostname is already taken by someone else (not including
    * bonjour/avahi on the same machine), the hostname is automatically renamed
    * following the pattern:
-   * Name -> Name (2)
+   * host -> host-2
    *
    * Services aren't advertised until the hostname has been properly advertised
    * because a service needs a host. Service instance names (this.instanceName)

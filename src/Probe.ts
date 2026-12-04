@@ -220,6 +220,9 @@ export class Probe extends EventEmitter {
     // bridged from another interface (if the record set has the record on
     // some other interface, the packet was probably bridged)
 
+    // answers from this machine (Bonjour/Avahi, our own bridged copies) are no conflict
+    if (packet.isLocal()) return
+
     const conflicts = this._authorities.getConflicts(incoming)
     const hasConflict = conflicts.length && !this._bridgeable.hasEach(conflicts)
 

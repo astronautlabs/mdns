@@ -476,13 +476,19 @@ describe('Advertisement', () => {
   describe('#_onHostRename()', () => {
     it('should update ad.hostname and emit the new target', () => {
       const { ad } = harness('_http._tcp', 1234, { host: 'Host' })
+      const hostRenamed = sinon.spy()
+      ad.on('hostRenamed', hostRenamed)
 
-      ;(ad as any)._onHostRename('Host (2)')
+      ;(ad as any)._onHostRename('Host-2')
 
-      ad.on('hostRenamed', (name) => {
-        expect(name).to.equal('Host (2).local.')
-        expect(ad.hostname).to.equal('Host (2)')
-      })
+      expect(hostRenamed).to.have.been.calledOnceWith('Host-2.local.')
+      expect(ad.hostname).to.equal('Host-2')
+    })
+
+    it('should advertise only the first label of a fully qualified host name', () => {
+      const { ad } = harness('_http._tcp', 1234, { host: 'boat.example.com' })
+
+      expect(ad.hostname).to.equal('boat')
     })
 
     it('should update the service responders SRV targets', () => {
@@ -493,9 +499,9 @@ describe('Advertisement', () => {
       const serviceResponder = Fake.Responder()
       serviceResponder.updateEach.yields(SRV)
       ;(ad as any)._serviceResponder = <any>serviceResponder
-      ;(ad as any)._onHostRename('Host (2)')
+      ;(ad as any)._onHostRename('Host-2')
 
-      expect(SRV.target).to.be.equal('Host (2).local.')
+      expect(SRV.target).to.be.equal('Host-2.local.')
     })
   })
 

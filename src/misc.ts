@@ -19,8 +19,16 @@ export function fqdn(...labels: string[]) {
  * Get hostname. Strips .local if os.hostname includes it
  * @return {string}
  */
+/**
+ * The single label an mDNS host name is made of: "boat" for "boat",
+ * "boat.local." or "boat.example.com".
+ */
+export function hostLabel(name: string) {
+  return name.replace(/\.$/, '').split('.')[0]
+}
+
 export function hostname() {
-  return os.hostname().replace(/.local\.?$/, '')
+  return hostLabel(os.hostname())
 }
 
 /**
