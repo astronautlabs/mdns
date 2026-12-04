@@ -29,7 +29,7 @@ describe('NetworkInterface', function () {
     ],
     'Wi-Fi': [
       { address: 'fe80::7b30:7b30:7b30:7b30', family: 'IPv6', internal: false },
-      { address: '192.168.1.5', family: 'IPv4', internal: false }
+      { address: '192.168.1.5', family: 'IPv4', netmask: '255.255.255.0', internal: false }
     ],
     Loopback: [
       { address: '::1', family: 'IPv6', internal: true },
@@ -252,6 +252,27 @@ describe('NetworkInterface', function () {
       expect(socket.setMulticastInterface).to.have.been.calledWith('169.254.100.175')
     })
 
+    it('should join the group on every address for the shared interface', async () => {
+      const { networkInterface, socket } = harness()
+
+      emitSocketListening(socket)
+      await bindSocket(networkInterface)
+
+      expect(socket.addMembership)
+        .to.have.been.calledWith('224.0.0.251', '169.254.100.175')
+        .calledWith('224.0.0.251', '192.168.1.5')
+        .calledWith('224.0.0.251', '127.0.0.1')
+    })
+
+    it('should join the group only on its own address for a named interface', async () => {
+      const { networkInterface, socket } = harness('Wi-Fi', '192.168.1.5')
+
+      emitSocketListening(socket)
+      await bindSocket(networkInterface)
+
+      expect(socket.addMembership).to.have.been.calledOnceWith('224.0.0.251', '192.168.1.5')
+    })
+
     it('should reject if bind fails', async () => {
       const { networkInterface, socket } = harness()
       sinon.stub(networkInterface as any, '_onError')
@@ -403,6 +424,78 @@ describe('NetworkInterface', function () {
         networkInterface._onMessage(msg, rinfo)
       })
     )
+
+    describe('on a named interface', () => {
+      async function bound() {
+        ;(Platform.getNetworkInterfaces as sinon.SinonStub).returns(interfaceAddresses)
+        const socket = Fake.Socket()
+        socket.address.returns(<any>{})
+
+        class Named extends NetworkInterface {
+          protected createSocket(_type: dgram.SocketType): Socket {
+            return socket
+          }
+        }
+
+        const networkInterface = new Named('Wi-Fi', '192.168.1.5')
+        const promise = (networkInterface as any)._bindSocket()
+        socket.emit('listening')
+        await promise
+        return networkInterface
+      }
+
+      const query = new Packet().setQuestions([new QueryRecord({ name: 'TXT' })]).toBuffer()
+
+      function from(address: string): dgram.RemoteInfo {
+        return { address, port: 5353, family: 'IPv4', size: 0 }
+      }
+
+      it('should take packets from its own network', async () => {
+        const networkInterface = await bound()
+        const onQuery = sinon.spy()
+        networkInterface.on('query', onQuery)
+
+        networkInterface._onMessage(query, from('192.168.1.20'))
+
+        expect(onQuery).to.have.been.calledOnce
+      })
+
+      it('should take packets from link-local hosts', async () => {
+        const networkInterface = await bound()
+        const onQuery = sinon.spy()
+        networkInterface.on('query', onQuery)
+
+        networkInterface._onMessage(query, from('169.254.7.7'))
+
+        expect(onQuery).to.have.been.calledOnce
+      })
+
+      it('should drop packets from the networks of other interfaces', async () => {
+        const networkInterface = await bound()
+        const onQuery = sinon.spy()
+        networkInterface.on('query', onQuery)
+
+        networkInterface._onMessage(query, from('10.0.0.8'))
+
+        expect(onQuery).to.not.have.been.called
+      })
+    })
+
+    it('should take packets from any network on the shared interface', function () {
+      const networkInterface = new NetworkInterface()
+      const onQuery = sinon.spy()
+      networkInterface.on('query', onQuery)
+
+      const query = new Packet().setQuestions([new QueryRecord({ name: 'TXT' })]).toBuffer()
+      networkInterface._onMessage(query, {
+        address: '10.0.0.8',
+        port: 5353,
+        family: 'IPv4',
+        size: 0
+      })
+
+      expect(onQuery).to.have.been.calledOnce
+    })
 
     it('should skip over packets that are invalid', function () {
       const invalidPacket = new Packet().setQuestions([new QueryRecord({ name: 'TXT' })])

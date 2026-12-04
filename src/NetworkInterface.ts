@@ -64,6 +64,23 @@ function isIPv4(ip: string) {
   return /(?:[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$)/.test(ip)
 }
 
+function ipv4ToInt(ip: string) {
+  return ip.split('.').reduce((n, part) => ((n << 8) | parseInt(part, 10)) >>> 0, 0)
+}
+
+/** An IPv4 network as its address and netmask, both as unsigned 32-bit integers. */
+interface Subnet {
+  network: number
+  mask: number
+}
+
+// Link-local hosts (no DHCP, direct cable) can sit on any interface.
+const LINK_LOCAL: Subnet = { network: ipv4ToInt('169.254.0.0'), mask: ipv4ToInt('255.255.0.0') }
+
+function inSubnet(ip: number, { network, mask }: Subnet) {
+  return (ip & mask) >>> 0 === (network & mask) >>> 0
+}
+
 function findInterfaceName(address: string) {
   const interfaces = Platform.getNetworkInterfaces()
 
@@ -106,6 +123,7 @@ export class NetworkInterface extends EventEmitter {
   protected _sockets: dgram.Socket[] = []
   private _mutex = new Mutex()
   private _multicastAddr?: string
+  private _subnets: Subnet[] = []
   cache: ExpiringRecordCollection
   private _history: ExpiringRecordCollection
 
@@ -249,11 +267,16 @@ export class NetworkInterface extends EventEmitter {
         // set a specific multicast interface to use for outgoing packets
         if (this._multicastAddr) socket.setMulticastInterface(this._multicastAddr)
 
-        // add membership on each unique IPv4 interface address
-        const addresses = Object.values(Platform.getNetworkInterfaces())
-          .flatMap((addrs) => addrs ?? [])
-          .filter((addr) => addr.family === 'IPv4')
-          .map((addr) => addr.address)
+        // A named interface joins the group only on its own address; the shared
+        // one joins on every IPv4 address of the host.
+        const addresses = this._multicastAddr
+          ? [this._multicastAddr]
+          : Object.values(Platform.getNetworkInterfaces())
+              .flatMap((addrs) => addrs ?? [])
+              .filter((addr) => addr.family === 'IPv4')
+              .map((addr) => addr.address)
+
+        this._subnets = this._ownSubnets()
 
         ;[...new Set(addresses)].forEach((address) => {
           try {
@@ -279,6 +302,32 @@ export class NetworkInterface extends EventEmitter {
   }
 
   /**
+   * The IPv4 networks of a named interface, from its addresses and netmasks.
+   * Empty for the shared interface, which takes packets from every network.
+   */
+  private _ownSubnets(): Subnet[] {
+    if (!this._multicastAddr) return []
+
+    const own = (Platform.getNetworkInterfaces()[this._id] ?? [])
+      .filter((addr) => addr.family === 'IPv4' && addr.netmask)
+      .map((addr) => ({ network: ipv4ToInt(addr.address), mask: ipv4ToInt(addr.netmask) }))
+
+    return own.length ? [...own, LINK_LOCAL] : []
+  }
+
+  /**
+   * Whether a packet from this address belongs to this interface. Sockets on
+   * the mDNS port receive the group's packets from every interface of the
+   * host, so a named interface keeps only those from its own networks.
+   */
+  private _isFromOwnNetwork(address: string) {
+    if (!this._subnets.length || !isIPv4(address)) return true
+
+    const ip = ipv4ToInt(address)
+    return this._subnets.some((subnet) => inSubnet(ip, subnet))
+  }
+
+  /**
    * Handles incoming messages.
    *
    * @emtis 'answer' w/ answer packet
@@ -292,6 +341,8 @@ export class NetworkInterface extends EventEmitter {
     // if (debug.verbose.isEnabled) {
     //     // [debug.verbose]: Incoming message on interface ${this._id} from ${origin.address}:${origin.port} \n\n${hex.view(msg)}\n\n
     // }
+
+    if (!this._isFromOwnNetwork(origin.address)) return
 
     const packet = this.createPacket(msg, origin)
 

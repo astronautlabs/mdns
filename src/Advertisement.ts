@@ -71,8 +71,8 @@ export interface AdvertisementOptions {
   subtypes?: string[]
 
   /**
-   * Which network interface you wish to advertise on. When left blank, all interfaces receive
-   * the advertisement.
+   * Which network interface you wish to advertise on. When left blank, the advertisement runs
+   * on every interface with an IPv4 address, each answering with its own addresses.
    */
   interface?: string
 
@@ -124,6 +124,8 @@ export class Advertisement extends EventEmitter {
     if (options.name) validate.label(options.name, 'Instance')
     if (options.host) validate.label(options.host, 'Hostname')
 
+    this._type = serviceType
+    this._options = options
     this.serviceName = serviceType.name
     this.protocol = serviceType.protocol
     this.subtypes = options.subtypes ? options.subtypes : serviceType.subtypes
@@ -230,6 +232,8 @@ export class Advertisement extends EventEmitter {
    */
   readonly port: number
 
+  private _type: ServiceType
+  private _options: AdvertisementOptions
   private _instanceName: string
   private _hostname: string
   private _tld: string
@@ -242,6 +246,9 @@ export class Advertisement extends EventEmitter {
   private _hostnameResponder: Responder | null = null
   private _serviceResponder: Responder | null = null
   private _defaultAddresses: Address[] = []
+  private _fannedOut = false
+  private _usingInterface = false
+  private _children: Advertisement[] = []
 
   /**
    * Starts advertisement
@@ -272,8 +279,19 @@ export class Advertisement extends EventEmitter {
     //console.log(`[debug]: Starting advertisement "${this._id}"`);
     this._state = STATE.STARTED
 
+    if (!this._options.interface) {
+      const names = this.interfaceNames()
+
+      if (names.length) {
+        this._startOn(names, callback)
+        return this
+      }
+    }
+
     // restart probing process when waking from sleep
     sleep.on('wake', (this._restartHandler = () => this._restart()))
+
+    this._usingInterface = true
 
     // treat interface errors as fatal
     this._interface.once('error', (this._onErrorHandler = (err) => this._onError(err)))
@@ -313,6 +331,11 @@ export class Advertisement extends EventEmitter {
   stop(forceImmediate = false, callback?: () => void) {
     //console.log(`[debug]: Stopping advertisement "${this._id}"...`);
     this._state = STATE.STOPPED
+
+    if (this._fannedOut) {
+      this._stopChildren(forceImmediate, callback)
+      return
+    }
     this._run++
     this._cancelRetry()
 
@@ -324,7 +347,9 @@ export class Advertisement extends EventEmitter {
       if (this._onErrorHandler) this._interface.off('error', this._onErrorHandler)
       if (this._restartHandler) sleep.off('wake', this._restartHandler)
 
-      this._interface.stopUsing()
+      // A second stop must not release the shared interface for its other users.
+      if (this._usingInterface) this._interface.stopUsing()
+      this._usingInterface = false
       //console.log(`[debug]: Stopped.`);
 
       callback?.()
@@ -360,6 +385,12 @@ export class Advertisement extends EventEmitter {
     // validates txt first, will throw validation errors on bad input
     validate.txt(values)
 
+    if (this._fannedOut) {
+      this._txt = values
+      this._children.forEach((child) => child.updateTXT(values))
+      return
+    }
+
     if (this._serviceResponder == null) {
       //console.log(`[debug] ServiceResponder not ready`);
       return
@@ -375,6 +406,100 @@ export class Advertisement extends EventEmitter {
         ;(<TXTRecord>record).txt = misc.makeReadableTXT(values)
       })
     })
+  }
+
+  /**
+   * Runs one advertisement per interface, so each network hears it from its
+   * own interface with that interface's addresses. Renames and the first
+   * `active` are passed on; an error stops only its interface, and the
+   * advertisement fails only once every interface has.
+   */
+  private _startOn(
+    names: string[],
+    callback?: (err: Error | undefined, state: 'started' | 'stopped') => void
+  ) {
+    const children = names.map((name) => this.createChild(name))
+    const failures: Error[] = []
+    let active = false
+
+    this._fannedOut = true
+    this._children = children
+
+    const finished = misc.after_n(() => {
+      callback?.(failures.length === children.length ? failures[0] : undefined, this._state)
+    }, children.length)
+
+    for (const child of children) {
+      const current = () => this._children.includes(child)
+
+      child.on('active', () => {
+        if (!current() || active) return
+        active = true
+        this.emit('active')
+      })
+
+      child.on('instanceRenamed', (instance: string) => {
+        if (!current()) return
+        this._instanceName = instance
+        this._id = misc.fqdn(instance, this.serviceName, this.protocol, this._tld)
+        this.emit('instanceRenamed', instance)
+      })
+
+      child.on('hostRenamed', (target: string) => {
+        if (!current()) return
+        this._hostname = child.hostname
+        this.emit('hostRenamed', target)
+      })
+
+      child.on('error', (err: Error) => {
+        if (!current()) return
+        this._children = this._children.filter((c) => c !== child)
+        debug(`Advertising "${this._id}" on ${child._interface.id} failed: ${String(err)}`)
+
+        if (!this._children.length) {
+          this._state = STATE.STOPPED
+          this._fannedOut = false
+          this.emit('stopped')
+          this.emit('error', err)
+        }
+      })
+
+      child.start((err) => {
+        if (err) failures.push(err)
+        finished()
+      })
+    }
+  }
+
+  private _stopChildren(forceImmediate: boolean, callback?: () => void) {
+    const children = this._children
+    this._children = []
+    this._fannedOut = false
+
+    const done = misc.after_n(() => {
+      callback?.()
+      this.emit('stopped')
+    }, children.length)
+
+    if (!children.length) done()
+    children.forEach((child) => child.stop(forceImmediate, done))
+  }
+
+  /**
+   * The interfaces an advertisement without a given interface runs on: those
+   * with an external IPv4 address.
+   */
+  protected interfaceNames() {
+    const interfaces = Platform.getNetworkInterfaces()
+
+    return Object.keys(interfaces).filter((name) =>
+      interfaces[name]?.some(({ family, internal }) => family === 'IPv4' && !internal)
+    )
+  }
+
+  /** The advertisement for one interface. Overridden in tests. */
+  protected createChild(name: string): Advertisement {
+    return new Advertisement(this._type, this.port, { ...this._options, interface: name })
   }
 
   private _onErrorHandler?: (err: Error) => void

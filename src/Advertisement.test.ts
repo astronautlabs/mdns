@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach, vi } from 'vitest'
 import { withDone } from './test-mocks.js'
 import * as os from 'os'
+import { EventEmitter } from 'node:events'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
@@ -100,6 +101,10 @@ describe('Advertisement', () => {
     class Advertisement extends RealAdvertisement {
       protected resolveNetworkInterface(_name?: string): NetworkInterface {
         return networkInterface
+      }
+
+      protected interfaceNames(): string[] {
+        return []
       }
 
       protected createResponder(
@@ -220,9 +225,28 @@ describe('Advertisement', () => {
           done()
         })
 
+        ad.start()
         ad.stop()
       })
     )
+
+    it('should release the interface only once', () => {
+      const { ad, networkInterface } = harness('_http._tcp', 1234)
+
+      ad.start()
+      ad.stop()
+      ad.stop()
+
+      expect(networkInterface.stopUsing).to.have.been.calledOnce
+    })
+
+    it('should not release an interface it never used', () => {
+      const { ad, networkInterface } = harness('_http._tcp', 1234)
+
+      ad.stop()
+
+      expect(networkInterface.stopUsing).to.not.have.been.called
+    })
 
     it(
       'should allow both responders to goodbye on clean stops',
@@ -626,6 +650,167 @@ describe('Advertisement', () => {
 
       expect(records[5]).to.be.instanceOf(PTRRecord)
       expect(records[5].name).to.equal('_printer._sub._http._tcp.local.')
+    })
+  })
+
+  describe('on every interface', () => {
+    type StartCallback = (err: Error | undefined, state: 'started' | 'stopped') => void
+
+    class FakeChild extends EventEmitter {
+      hostname = 'host'
+      started?: StartCallback
+      start = sinon.spy((callback: StartCallback) => {
+        this.started = callback
+      })
+      stop = sinon.spy((_force: boolean, callback: () => void) => callback())
+      updateTXT = sinon.spy()
+      _interface: { id: string }
+
+      constructor(public name: string) {
+        super()
+        this._interface = { id: name }
+      }
+    }
+
+    function fanOut(options: AdvertisementOptions = {}) {
+      const children: FakeChild[] = []
+      const created: string[] = []
+
+      class Advertisement extends RealAdvertisement {
+        protected resolveNetworkInterface(_name?: string): NetworkInterface {
+          return Fake.NetworkInterface()
+        }
+
+        protected createChild(name: string): RealAdvertisement {
+          created.push(name)
+          const child = new FakeChild(name)
+          children.push(child)
+          return <any>child
+        }
+      }
+
+      return { ad: new Advertisement('_http._tcp', 1234, options), children, created }
+    }
+
+    it('should advertise on each interface with an external IPv4 address', () => {
+      const { ad, created } = fanOut({ name: 'Boat' })
+
+      ad.start()
+
+      expect(created).to.deep.equal(['Ethernet', 'Wi-Fi'])
+    })
+
+    it('should use only the given interface', () => {
+      const { ad, created } = fanOut({ interface: 'Wi-Fi' })
+
+      ad.start()
+
+      expect(created).to.be.empty
+    })
+
+    it('should call back once every interface has started', () => {
+      const { ad, children } = fanOut()
+      const callback = sinon.spy()
+
+      ad.start(callback)
+      children[0]!.started!(undefined, 'started')
+      expect(callback).to.not.have.been.called
+
+      children[1]!.started!(new Error('one interface failed'), 'stopped')
+      expect(callback).to.have.been.calledOnceWith(undefined, 'started')
+    })
+
+    it('should emit active once', () => {
+      const { ad, children } = fanOut()
+      const active = sinon.spy()
+      ad.on('active', active)
+
+      ad.start()
+      children.forEach((child) => child.emit('active'))
+
+      expect(active).to.have.been.calledOnce
+    })
+
+    it('should take renames from its interfaces', () => {
+      const { ad, children } = fanOut({ name: 'Boat' })
+      const renamed = sinon.spy()
+      ad.on('instanceRenamed', renamed)
+
+      ad.start()
+      children[1]!.emit('instanceRenamed', 'Boat (2)')
+      children[1]!.hostname = 'host-2'
+      children[1]!.emit('hostRenamed', 'host-2.local.')
+
+      expect(renamed).to.have.been.calledWith('Boat (2)')
+      expect(ad.instanceName).to.equal('Boat (2)')
+      expect(ad.id).to.equal('Boat (2)._http._tcp.local.')
+      expect(ad.hostname).to.equal('host-2')
+    })
+
+    it('should keep running while one interface has failed', () => {
+      const { ad, children } = fanOut()
+      const error = sinon.spy()
+      ad.on('error', error)
+
+      ad.start()
+      children[0]!.emit('error', new Error('gone'))
+
+      expect(error).to.not.have.been.called
+      expect(ad.state).to.equal('started')
+    })
+
+    it('should fail once every interface has failed', () => {
+      const { ad, children } = fanOut()
+      const error = sinon.spy()
+      const stopped = sinon.spy()
+      ad.on('error', error)
+      ad.on('stopped', stopped)
+
+      ad.start()
+      children.forEach((child) => child.emit('error', new Error('gone')))
+
+      expect(error).to.have.been.calledOnce
+      expect(stopped).to.have.been.calledOnce
+      expect(ad.state).to.equal('stopped')
+    })
+
+    it('should pass TXT updates to each interface', () => {
+      const { ad, children } = fanOut()
+
+      ad.start()
+      ad.updateTXT({ key: 'value' })
+
+      children.forEach((child) => expect(child.updateTXT).to.have.been.calledWith({ key: 'value' }))
+      expect(ad.txt).to.deep.equal({ key: 'value' })
+    })
+
+    it('should stop every interface, then emit stopped', () => {
+      const { ad, children } = fanOut()
+      const stopped = sinon.spy()
+      const callback = sinon.spy()
+      ad.on('stopped', stopped)
+
+      ad.start()
+      ad.stop(false, callback)
+
+      children.forEach((child) => expect(child.stop).to.have.been.calledWith(false))
+      expect(callback).to.have.been.calledOnce
+      expect(stopped).to.have.been.calledOnce
+      expect(ad.state).to.equal('stopped')
+    })
+
+    it('should ignore its interfaces after a stop', () => {
+      const { ad, children } = fanOut()
+      const listener = sinon.spy()
+      ad.on('active', listener)
+      ad.on('error', listener)
+
+      ad.start()
+      ad.stop(true)
+      children[0]!.emit('active')
+      children[0]!.emit('error', new Error('late'))
+
+      expect(listener).to.not.have.been.called
     })
   })
 })
