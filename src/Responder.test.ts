@@ -727,6 +727,18 @@ describe('Responder', () => {
       responder.stop()
     })
 
+    it('should report probing complete after announcing', () => {
+      const { responder, probe } = harness(records, bridgeable)
+      const probingComplete = sinon.spy()
+      responder.on('probingComplete', probingComplete)
+
+      responder.start()
+      probe.emit('complete')
+
+      expect(probingComplete).to.have.been.calledOnce
+      responder.stop()
+    })
+
     it('should hold probes for 5s if too many conflicts', () => {
       const { responder, probe } = harness(records, bridgeable)
       const createProbe = sinon.spy(responder as any, 'createProbe')

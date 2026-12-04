@@ -196,13 +196,12 @@ export class Responder extends StateMachine {
         // clear probing timeout since probing was successful
         this._timers.clear('timeout')
 
-        // announce verified records to the network (or not)
+        // announce verified records to the network, unless probing finished
+        // early because they were already known
         if (!skipAnnounce) this._sendAnnouncement(3)
-        else
-          // [debug]: Skipping announcement. (${this._id});
 
-          // emit last
-          this.emit('probingComplete')
+        // emit last
+        this.emit('probingComplete')
       },
 
       // Only listen to these interface events in the responding state:
