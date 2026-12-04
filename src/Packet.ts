@@ -236,11 +236,14 @@ export class Packet {
   }
 
   isLocal() {
+    // an IPv6 link-local origin carries its zone ("fe80::1%eth0"), the interface list does not
+    const address = this.origin.address?.split('%')[0]
+
     return (
-      !!this.origin.address &&
+      !!address &&
       Object.values(Platform.getNetworkInterfaces())
         .flat()
-        .some((intf) => intf?.address === this.origin.address)
+        .some((intf) => intf?.address === address)
     )
   }
 

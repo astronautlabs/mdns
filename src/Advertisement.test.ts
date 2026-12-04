@@ -631,6 +631,23 @@ describe('Advertisement', () => {
       expect((records[1] as NSECRecord).existing).to.eql([28])
     })
 
+    it('should return AAAA records for unique local and global addresses', () => {
+      const { ad } = harness('_http._tcp', 1234)
+      const records = (ad as any)._makeAddressRecords([
+        ...IPv6s,
+        { family: 'IPv6' as const, address: 'fd12:3456:789a::1' },
+        { family: 'IPv6' as const, address: '2001:db8::1' },
+        { family: 'IPv6' as const, address: 'fd00::99', internal: true }
+      ])
+
+      expect(records.map((r: AAAARecord) => r.address)).to.deep.equal([
+        'FE80::TEST',
+        'fd12:3456:789a::1',
+        '2001:db8::1',
+        undefined
+      ])
+    })
+
     it('should return A/AAAA/NSEC with IPv4/IPv6 interfaces', () => {
       const { ad } = harness('_http._tcp', 1234)
       const both = [...IPv4s, ...IPv6s]

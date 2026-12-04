@@ -12,6 +12,7 @@ import { ResourceRecord, TXTRecord } from './ResourceRecord.js'
 import { QueryRecord } from './QueryRecord.js'
 
 import { Packet } from './Packet.js'
+import { Platform } from './Platform.js'
 
 describe('Packet', () => {
   beforeEach(() => sinon.restore())
@@ -403,6 +404,34 @@ describe('Packet', () => {
           packet.toString() // shouldn't throw
         })
       })
+    })
+  })
+
+  describe('#isLocal()', () => {
+    function stubInterfaces() {
+      sinon.stub(Platform, 'getNetworkInterfaces').returns(<any>{
+        wlan0: [
+          { address: '192.168.1.5', family: 'IPv4', internal: false },
+          { address: 'fe80::7b30:7b30:7b30:7b30', family: 'IPv6', internal: false }
+        ]
+      })
+    }
+
+    it('should be true for a packet from one of our addresses', () => {
+      stubInterfaces()
+      expect(new Packet(undefined, { address: '192.168.1.5' }).isLocal()).to.be.true
+    })
+
+    it('should be true for a link-local IPv6 origin with its zone', () => {
+      stubInterfaces()
+      const packet = new Packet(undefined, { address: 'fe80::7b30:7b30:7b30:7b30%wlan0' })
+
+      expect(packet.isLocal()).to.be.true
+    })
+
+    it('should be false for another host', () => {
+      stubInterfaces()
+      expect(new Packet(undefined, { address: 'fe80::1%wlan0' }).isLocal()).to.be.false
     })
   })
 })

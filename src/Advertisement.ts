@@ -800,8 +800,9 @@ export class Advertisement extends EventEmitter {
       .map(({ address }) => new ARecord({ name, address, ttl: this._hostTTL }))
 
     const AAAAs = addresses
-      .filter(({ family }) => family === 'IPv6')
-      .filter(({ address }) => address.substr(0, 6).toLowerCase() === 'fe80::')
+      .filter(
+        ({ family, address, internal }) => family === 'IPv6' && !internal && address !== '::1'
+      )
       .map(({ address }) => new AAAARecord({ name, address, ttl: this._hostTTL }))
 
     const types: number[] = []
