@@ -5,7 +5,7 @@ import sinonChai from 'sinon-chai'
 
 chai.use(sinonChai)
 
-import * as misc from './misc'
+import * as misc from './misc.js'
 
 describe('misc', function () {
   describe('.fqdn()', function () {

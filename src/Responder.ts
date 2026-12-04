@@ -1,16 +1,16 @@
-import * as misc from './misc'
+import * as misc from './misc.js'
 
 import { EventEmitter } from 'node:events'
-import { RecordCollection } from './RecordCollection'
-import { TimerContainer } from './TimerContainer'
-import { StateMachine } from './StateMachine'
+import { RecordCollection } from './RecordCollection.js'
+import { TimerContainer } from './TimerContainer.js'
+import { StateMachine } from './StateMachine.js'
 
-import { Probe } from './Probe'
-import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
+import { Probe } from './Probe.js'
+import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response.js'
 
-import { RType } from './constants'
-import { ResourceRecord } from './ResourceRecord'
-import { NetworkInterface } from './NetworkInterface'
+import { RType } from './constants.js'
+import { ResourceRecord } from './ResourceRecord.js'
+import { NetworkInterface } from './NetworkInterface.js'
 const ONE_SECOND = 1000
 
 /**

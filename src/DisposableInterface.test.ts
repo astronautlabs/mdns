@@ -1,13 +1,13 @@
 import { describe, it, beforeEach } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { DisposableInterface as RealDisposableInterface } from './DisposableInterface'
+import { DisposableInterface as RealDisposableInterface } from './DisposableInterface.js'
 import { SocketType, Socket } from 'dgram'
-import { Platform } from './Platform'
+import { Platform } from './Platform.js'
 
-import * as Fake from './test-mocks'
+import * as Fake from './test-mocks.js'
 
 describe('DisposableInterface', function () {
   // interface addresses, same form as os.networkInterfaces() output

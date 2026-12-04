@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest'
 import { expect } from 'chai'
-import { hash } from './hash'
+import { hash } from './hash.js'
 
 const stringify = hash.stringify
 

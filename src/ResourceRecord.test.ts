@@ -5,10 +5,10 @@ import * as path from 'path'
 import { expect } from 'chai'
 import _ from 'lodash'
 
-import { BufferWrapper } from './BufferWrapper'
-import { QueryRecord } from './QueryRecord'
-import { RType } from './constants'
-import { RClass } from './constants'
+import { BufferWrapper } from './BufferWrapper.js'
+import { QueryRecord } from './QueryRecord.js'
+import { RType } from './constants.js'
+import { RClass } from './constants.js'
 
 import {
   AAAARecord,
@@ -19,10 +19,10 @@ import {
   SRVRecord,
   TXTRecord,
   UnknownResourceRecord
-} from './ResourceRecord'
+} from './ResourceRecord.js'
 
 describe('ResourceRecord', function () {
-  const packetDir = path.resolve(__dirname, './../test-data/records/')
+  const packetDir = path.resolve(import.meta.dirname, './../test-data/records/')
 
   function getFile(file) {
     const buffer = fs.readFileSync(packetDir + '/' + file)

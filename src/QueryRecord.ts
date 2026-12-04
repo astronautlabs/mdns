@@ -1,8 +1,8 @@
-import { hash } from './hash'
-import { RClass, RNums, RType } from './constants'
-import { HashableRecord } from './RecordCollection'
+import { hash } from './hash.js'
+import { RClass, RNums, RType } from './constants.js'
+import { HashableRecord } from './RecordCollection.js'
 
-import * as misc from './misc'
+import * as misc from './misc.js'
 
 export interface QueryRecordInit {
   name: string

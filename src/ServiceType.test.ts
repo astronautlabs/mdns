@@ -2,12 +2,12 @@ import { describe, it, beforeEach, vi } from 'vitest'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { ServiceType } from './ServiceType'
-import * as validate from './validate'
+import { ServiceType } from './ServiceType.js'
+import * as validate from './validate.js'
 
 // A module namespace cannot be spied on in place, so wrap its functions here.
-vi.mock('./validate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./validate')>()
+vi.mock('./validate.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./validate.js')>()
   return {
     ...actual,
     serviceName: vi.fn(actual.serviceName),

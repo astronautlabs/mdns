@@ -1,12 +1,12 @@
 import * as dgram from 'dgram'
 
-import { Packet } from './Packet'
+import { Packet } from './Packet.js'
 import { EventEmitter } from 'node:events'
-import { ExpiringRecordCollection } from './ExpiringRecordCollection'
-import { Mutex } from './Mutex'
+import { ExpiringRecordCollection } from './ExpiringRecordCollection.js'
+import { Mutex } from './Mutex.js'
 
-import * as misc from './misc'
-import { Platform } from './Platform'
+import * as misc from './misc.js'
+import { Platform } from './Platform.js'
 
 const MDNS_PORT = 5353
 const MDNS_ADDRESS = { IPv4: '224.0.0.251', IPv6: 'FF02::FB' }

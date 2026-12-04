@@ -1,11 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "CommonJS",
-    "declaration": true,
-    "outDir": "dist",
-    "esModuleInterop": true
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true
   },
-  "include": ["./src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/test-mocks.ts"]
+  "include": ["src/**/*.ts", "*.ts", "*.mts"]
 }

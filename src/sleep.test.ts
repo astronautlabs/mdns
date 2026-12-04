@@ -4,7 +4,7 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
 
-import { resetSleep, sleep } from './sleep'
+import { resetSleep, sleep } from './sleep.js'
 
 vi.useFakeTimers()
 

@@ -1,9 +1,9 @@
-import { BufferWrapper } from './BufferWrapper'
-import { hash } from './hash'
-import { RClass, RNums, RType } from './constants'
+import { BufferWrapper } from './BufferWrapper.js'
+import { hash } from './hash.js'
+import { RClass, RNums, RType } from './constants.js'
 
-import * as misc from './misc'
-import { MulticastDNS, ResolverOptions } from './MulticastDNS'
+import * as misc from './misc.js'
+import { MulticastDNS, ResolverOptions } from './MulticastDNS.js'
 
 export interface ResourceRecordInit {
   name: string

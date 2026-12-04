@@ -2,7 +2,7 @@ import { describe, it } from 'vitest'
 import { expect } from 'chai'
 import _ from 'lodash'
 
-import * as validate from './validate'
+import * as validate from './validate.js'
 
 describe('validate', function () {
   describe('.protocol()', function () {

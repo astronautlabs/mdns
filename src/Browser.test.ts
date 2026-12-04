@@ -1,16 +1,16 @@
 import { describe, it, afterEach } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { ServiceType } from './ServiceType'
-import { PTRRecord } from './ResourceRecord'
-import { Browser, BrowserOptions } from './Browser'
-import { NetworkInterface } from './NetworkInterface'
-import { ServiceResolver } from './ServiceResolver'
+import { ServiceType } from './ServiceType.js'
+import { PTRRecord } from './ResourceRecord.js'
+import { Browser, BrowserOptions } from './Browser.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { ServiceResolver } from './ServiceResolver.js'
 
-import * as Fake from './test-mocks'
-import { Service } from './Service'
+import * as Fake from './test-mocks.js'
+import { Service } from './Service.js'
 
 describe('Browser', function () {
   afterEach(() => sinon.restore())

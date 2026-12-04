@@ -1,8 +1,8 @@
 import * as dgram from 'node:dgram'
 
-import { NetworkInterface } from './NetworkInterface'
-import { Address } from './Address'
-import { Platform } from './Platform'
+import { NetworkInterface } from './NetworkInterface.js'
+import { Address } from './Address.js'
+import { Platform } from './Platform.js'
 
 /**
  * Creates a network interface obj using some ephemeral port like 51254

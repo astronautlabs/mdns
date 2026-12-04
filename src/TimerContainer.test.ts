@@ -4,7 +4,7 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
 
-import { TimerContainer } from './TimerContainer'
+import { TimerContainer } from './TimerContainer.js'
 
 vi.useFakeTimers()
 

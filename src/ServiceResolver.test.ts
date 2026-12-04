@@ -1,16 +1,16 @@
 import { describe, it, beforeEach, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
 
-import { Packet } from './Packet'
-import { AAAARecord, ARecord, PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { RType } from './constants'
-import { ServiceResolver } from './ServiceResolver'
+import { Packet } from './Packet.js'
+import { AAAARecord, ARecord, PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { RType } from './constants.js'
+import { ServiceResolver } from './ServiceResolver.js'
 
-import * as Fake from './test-mocks'
-import { Query } from './Query'
+import * as Fake from './test-mocks.js'
+import { Query } from './Query.js'
 
 vi.useFakeTimers()
 

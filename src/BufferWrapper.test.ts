@@ -7,7 +7,7 @@ import sinonChai from 'sinon-chai'
 import 'sinon-chai'
 chai.use(sinonChai)
 
-import { BufferWrapper } from './BufferWrapper'
+import { BufferWrapper } from './BufferWrapper.js'
 
 describe('BufferWrapper', function () {
   describe('Buffer read/write aliases', function () {

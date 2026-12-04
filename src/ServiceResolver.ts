@@ -1,16 +1,16 @@
-import * as misc from './misc'
+import * as misc from './misc.js'
 
 import { EventEmitter } from 'node:events'
-import { QueryRecord } from './QueryRecord'
-import { Query } from './Query'
-import { TimerContainer } from './TimerContainer'
-import { StateMachine } from './StateMachine'
+import { QueryRecord } from './QueryRecord.js'
+import { Query } from './Query.js'
+import { TimerContainer } from './TimerContainer.js'
+import { StateMachine } from './StateMachine.js'
 
-import { RType } from './constants'
-import { AAAARecord, ARecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { NetworkInterface } from './NetworkInterface'
-import { Packet } from './Packet'
-import { Service } from './Service'
+import { RType } from './constants.js'
+import { AAAARecord, ARecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { Packet } from './Packet.js'
+import { Service } from './Service.js'
 
 /**
  * Service Resolver

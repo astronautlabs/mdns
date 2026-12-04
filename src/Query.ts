@@ -1,14 +1,14 @@
 import { EventEmitter } from 'node:events'
-import { RecordCollection } from './RecordCollection'
-import { ExpiringRecordCollection } from './ExpiringRecordCollection'
-import { TimerContainer } from './TimerContainer'
-import { Packet } from './Packet'
-import { QueryRecord } from './QueryRecord'
-import { sleep } from './sleep'
+import { RecordCollection } from './RecordCollection.js'
+import { ExpiringRecordCollection } from './ExpiringRecordCollection.js'
+import { TimerContainer } from './TimerContainer.js'
+import { Packet } from './Packet.js'
+import { QueryRecord } from './QueryRecord.js'
+import { sleep } from './sleep.js'
 
-import * as misc from './misc'
-import { NetworkInterface } from './NetworkInterface'
-import { ResourceRecord } from './ResourceRecord'
+import * as misc from './misc.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { ResourceRecord } from './ResourceRecord.js'
 
 const ONE_SECOND = 1000
 const ONE_HOUR = 60 * 60 * 1000

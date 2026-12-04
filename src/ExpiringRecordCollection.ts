@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { TimerContainer } from './TimerContainer'
-import { ResourceRecord } from './ResourceRecord'
-import { QueryRecord } from './QueryRecord'
+import { TimerContainer } from './TimerContainer.js'
+import { ResourceRecord } from './ResourceRecord.js'
+import { QueryRecord } from './QueryRecord.js'
 
 const ONE_SECOND = 1000
 

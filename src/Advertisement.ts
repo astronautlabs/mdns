@@ -1,6 +1,6 @@
-import * as misc from './misc'
-import * as validate from './validate'
-import { ServiceType } from './ServiceType'
+import * as misc from './misc.js'
+import * as validate from './validate.js'
+import { ServiceType } from './ServiceType.js'
 import { EventEmitter } from 'node:events'
 import {
   AAAARecord,
@@ -10,17 +10,17 @@ import {
   ResourceRecord,
   SRVRecord,
   TXTRecord
-} from './ResourceRecord'
-import { QueryRecord } from './QueryRecord'
-import { Packet } from './Packet'
-import { sleep } from './sleep'
+} from './ResourceRecord.js'
+import { QueryRecord } from './QueryRecord.js'
+import { Packet } from './Packet.js'
+import { sleep } from './sleep.js'
 
-import { Responder } from './Responder'
-import { NetworkInterface } from './NetworkInterface'
+import { Responder } from './Responder.js'
+import { NetworkInterface } from './NetworkInterface.js'
 
-import { RType } from './constants'
-import { Address } from './Address'
-import { Platform } from './Platform'
+import { RType } from './constants.js'
+import { Address } from './Address.js'
+import { Platform } from './Platform.js'
 
 const STATE = { STOPPED: 'stopped', STARTED: 'started' } as const
 

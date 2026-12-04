@@ -1,5 +1,5 @@
-import { ValidationError } from './ValidationError'
-import * as validate from './validate'
+import { ValidationError } from './ValidationError.js'
+import * as validate from './validate.js'
 
 /**
  * Used by Advertisement and Browser to represent an mDNS service type, consisting of a service name, a protocol

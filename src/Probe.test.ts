@@ -1,13 +1,13 @@
 import { describe, it, afterEach, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { Packet } from './Packet'
-import { AAAARecord, ARecord, NSECRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { Probe } from './Probe'
+import { Packet } from './Packet.js'
+import { AAAARecord, ARecord, NSECRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { Probe } from './Probe.js'
 
-import * as Fake from './test-mocks'
+import * as Fake from './test-mocks.js'
 
 vi.useFakeTimers()
 

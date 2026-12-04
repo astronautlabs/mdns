@@ -3,8 +3,8 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
 
-import { ARecord, ResourceRecord, SRVRecord } from './ResourceRecord'
-import { RecordCollection } from './RecordCollection'
+import { ARecord, ResourceRecord, SRVRecord } from './ResourceRecord.js'
+import { RecordCollection } from './RecordCollection.js'
 
 describe('RecordCollection', () => {
   const record_1 = new SRVRecord({ name: '#1' })

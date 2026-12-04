@@ -1,4 +1,4 @@
-import { ValidationError } from './ValidationError'
+import { ValidationError } from './ValidationError.js'
 
 function isNumeric(value) {
   return !Number.isNaN(parseFloat(value)) && Number.isFinite(value)

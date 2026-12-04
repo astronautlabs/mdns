@@ -1,18 +1,18 @@
 import { describe, it, afterEach, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
 
-import { Packet } from './Packet'
-import { NSECRecord, PTRRecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { QueryRecord } from './QueryRecord'
-import { RType } from './constants'
-import { Responder } from './Responder'
+import { Packet } from './Packet.js'
+import { NSECRecord, PTRRecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { QueryRecord } from './QueryRecord.js'
+import { RType } from './constants.js'
+import { Responder } from './Responder.js'
 
-import * as Fake from './test-mocks'
-import { Probe } from './Probe'
-import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
+import * as Fake from './test-mocks.js'
+import { Probe } from './Probe.js'
+import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response.js'
 
 vi.useFakeTimers()
 

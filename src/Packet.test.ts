@@ -7,16 +7,16 @@ import * as path from 'path'
 
 import _ from 'lodash'
 
-import { BufferWrapper } from './BufferWrapper'
-import { ResourceRecord, TXTRecord } from './ResourceRecord'
-import { QueryRecord } from './QueryRecord'
+import { BufferWrapper } from './BufferWrapper.js'
+import { ResourceRecord, TXTRecord } from './ResourceRecord.js'
+import { QueryRecord } from './QueryRecord.js'
 
-import { Packet } from './Packet'
+import { Packet } from './Packet.js'
 
 describe('Packet', () => {
   beforeEach(() => sinon.restore())
 
-  const packetDir = path.resolve(__dirname, './../test-data/packets/')
+  const packetDir = path.resolve(import.meta.dirname, './../test-data/packets/')
 
   describe('#constructor', () => {
     it('should start with an empty packet', () => {

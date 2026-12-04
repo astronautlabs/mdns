@@ -1,11 +1,11 @@
-import { Query } from './Query'
-import { ServiceResolver } from './ServiceResolver'
-import { DisposableInterface } from './DisposableInterface'
+import { Query } from './Query.js'
+import { ServiceResolver } from './ServiceResolver.js'
+import { DisposableInterface } from './DisposableInterface.js'
 import { EventEmitter } from 'node:events'
-import { ValidationError } from './ValidationError'
-import { RType } from './constants'
-import { AAAARecord, ARecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { Service } from './Service'
+import { ValidationError } from './ValidationError.js'
+import { RType } from './constants.js'
+import { AAAARecord, ARecord, ResourceRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { Service } from './Service.js'
 
 export interface ResolverOptions {
   /**

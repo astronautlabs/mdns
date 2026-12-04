@@ -1,15 +1,15 @@
 import { describe, it, afterEach, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { Packet } from './Packet'
-import { QueryRecord } from './QueryRecord'
-import { AAAARecord, ARecord, PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { ExpiringRecordCollection } from './ExpiringRecordCollection'
-import { Query } from './Query'
+import { Packet } from './Packet.js'
+import { QueryRecord } from './QueryRecord.js'
+import { AAAARecord, ARecord, PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { ExpiringRecordCollection } from './ExpiringRecordCollection.js'
+import { Query } from './Query.js'
 
-import * as Fake from './test-mocks'
+import * as Fake from './test-mocks.js'
 
 vi.useFakeTimers()
 

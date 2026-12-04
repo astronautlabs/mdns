@@ -1,12 +1,12 @@
 import * as util from 'node:util'
-import * as misc from './misc'
+import * as misc from './misc.js'
 
-import { QueryRecord } from './QueryRecord'
-import { ResourceRecord } from './ResourceRecord'
-import { BufferWrapper } from './BufferWrapper'
-import { RecordCollection } from './RecordCollection'
-import { NetworkPort } from './NetworkPort'
-import { Platform } from './Platform'
+import { QueryRecord } from './QueryRecord.js'
+import { ResourceRecord } from './ResourceRecord.js'
+import { BufferWrapper } from './BufferWrapper.js'
+import { RecordCollection } from './RecordCollection.js'
+import { NetworkPort } from './NetworkPort.js'
+import { Platform } from './Platform.js'
 
 export interface PacketHeader {
   ID: number

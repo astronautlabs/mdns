@@ -1,15 +1,15 @@
-import { Packet } from './Packet'
+import { Packet } from './Packet.js'
 import { EventEmitter } from 'node:events'
-import { RecordCollection } from './RecordCollection'
-import { TimerContainer } from './TimerContainer'
-import { sleep } from './sleep'
-import * as misc from './misc'
-import { NetworkInterface } from './NetworkInterface'
+import { RecordCollection } from './RecordCollection.js'
+import { TimerContainer } from './TimerContainer.js'
+import { sleep } from './sleep.js'
+import * as misc from './misc.js'
+import { NetworkInterface } from './NetworkInterface.js'
 
-import { RType } from './constants'
-import { ResourceRecord } from './ResourceRecord'
-import { QueryRecord } from './QueryRecord'
-import { NetworkPort } from './NetworkPort'
+import { RType } from './constants.js'
+import { ResourceRecord } from './ResourceRecord.js'
+import { QueryRecord } from './QueryRecord.js'
+import { NetworkPort } from './NetworkPort.js'
 
 const ONE_SECOND = 1000
 

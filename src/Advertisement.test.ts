@@ -1,10 +1,10 @@
 import { describe, it, beforeEach, afterEach } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import * as os from 'os'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { ServiceType } from './ServiceType'
+import { ServiceType } from './ServiceType.js'
 import {
   AAAARecord,
   ARecord,
@@ -13,15 +13,15 @@ import {
   ResourceRecord,
   SRVRecord,
   TXTRecord
-} from './ResourceRecord'
-import { Packet } from './Packet'
-import { AdvertisementOptions, Advertisement as RealAdvertisement } from './Advertisement'
+} from './ResourceRecord.js'
+import { Packet } from './Packet.js'
+import { AdvertisementOptions, Advertisement as RealAdvertisement } from './Advertisement.js'
 
-import * as Fake from './test-mocks'
-import { NetworkInterface } from './NetworkInterface'
-import { Responder } from './Responder'
-import { sleep } from './sleep'
-import { Platform } from './Platform'
+import * as Fake from './test-mocks.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { Responder } from './Responder.js'
+import { sleep } from './sleep.js'
+import { Platform } from './Platform.js'
 
 const INTERFACES: NodeJS.Dict<os.NetworkInterfaceInfo[]> = {
   Ethernet: [

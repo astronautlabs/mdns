@@ -1,14 +1,14 @@
 import { describe, it, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 
-import { Browser } from './Browser'
-import { Advertisement } from './Advertisement'
-import { ServiceType } from './ServiceType'
-import { Platform } from './Platform'
+import { Browser } from './Browser.js'
+import { Advertisement } from './Advertisement.js'
+import { ServiceType } from './ServiceType.js'
+import { Platform } from './Platform.js'
 
 import _ from 'lodash'
-import { Service } from './Service'
+import { Service } from './Service.js'
 
 vi.setConfig({ testTimeout: 240_000 }) // these will take a while
 

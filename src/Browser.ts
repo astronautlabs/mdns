@@ -1,17 +1,17 @@
-import * as misc from './misc'
-import { ServiceType } from './ServiceType'
+import * as misc from './misc.js'
+import { ServiceType } from './ServiceType.js'
 import { EventEmitter } from 'node:events'
 
-import { ServiceResolver } from './ServiceResolver'
-import { NetworkInterface } from './NetworkInterface'
-import { Query } from './Query'
+import { ServiceResolver } from './ServiceResolver.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { Query } from './Query.js'
 
-import { RType } from './constants'
-import { PTRRecord, ResourceRecord } from './ResourceRecord'
+import { RType } from './constants.js'
+import { PTRRecord, ResourceRecord } from './ResourceRecord.js'
 const STATE = { STOPPED: 'stopped', STARTED: 'started' } as const
 
-import { MulticastDNS } from './MulticastDNS'
-import { Service } from './Service'
+import { MulticastDNS } from './MulticastDNS.js'
+import { Service } from './Service.js'
 
 /**
  * Options for the Browser constructor.

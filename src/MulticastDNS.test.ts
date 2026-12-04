@@ -1,13 +1,13 @@
 import { describe, it, beforeEach } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 
-import { AAAARecord, ARecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { MulticastDNS } from './MulticastDNS'
+import { AAAARecord, ARecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { MulticastDNS } from './MulticastDNS.js'
 
-import * as Fake from './test-mocks'
-import { DisposableInterface } from './DisposableInterface'
+import * as Fake from './test-mocks.js'
+import { DisposableInterface } from './DisposableInterface.js'
 
 describe('MulticastDNS', function () {
   const intf = Fake.DisposableInterface()

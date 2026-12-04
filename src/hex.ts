@@ -1,4 +1,4 @@
-import * as misc from './misc'
+import * as misc from './misc.js'
 
 function chunk(arr, size) {
   let i = 0

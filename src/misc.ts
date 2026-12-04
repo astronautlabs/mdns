@@ -160,8 +160,6 @@ export function alignRecords(...groups) {
   return result
 }
 
-module.exports.alignRecords = alignRecords
-
 /**
  * Makes a "raw" txt obj for TXT records. A "raw" obj will have string values
  * converted to buffers since TXT key values are just opaque binary data. False

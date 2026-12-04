@@ -17,7 +17,7 @@ implementations such as Avahi or Bonjour, as long as the platform lets several p
 
 This package continues [`@astronautlabs/mdns`](https://github.com/astronautlabs/mdns); see [Thanks](#thanks).
 
-Requires Node.js 22 or newer.
+Requires Node.js 22.12 or newer.
 
 ```
 npm install @signalk/mdns

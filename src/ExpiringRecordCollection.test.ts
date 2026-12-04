@@ -1,14 +1,14 @@
 import { describe, it, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import * as chai from 'chai'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import sinonChai from 'sinon-chai'
 import 'sinon-chai'
 chai.use(sinonChai)
-import { PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord'
+import { PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
 
-import { ExpiringRecordCollection } from './ExpiringRecordCollection'
+import { ExpiringRecordCollection } from './ExpiringRecordCollection.js'
 
 vi.useFakeTimers()
 

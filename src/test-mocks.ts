@@ -4,14 +4,14 @@ import _ from 'lodash'
 import sinon from 'sinon'
 import { EventEmitter } from 'node:events'
 
-import { Query } from './Query'
-import { Probe } from './Probe'
-import { ExpiringRecordCollection } from './ExpiringRecordCollection'
-import { NetworkInterface } from './NetworkInterface'
-import { DisposableInterface } from './DisposableInterface'
-import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
-import { ServiceResolver } from './ServiceResolver'
-import { Responder } from './Responder'
+import { Query } from './Query.js'
+import { Probe } from './Probe.js'
+import { ExpiringRecordCollection } from './ExpiringRecordCollection.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { DisposableInterface } from './DisposableInterface.js'
+import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response.js'
+import { ServiceResolver } from './ServiceResolver.js'
+import { Responder } from './Responder.js'
 
 // adds reset method that resets all of the instances stubbed methods
 function addResetHistory(stub) {

@@ -4,13 +4,13 @@ import * as path from 'path'
 
 import { expect } from 'chai'
 
-import { BufferWrapper } from './BufferWrapper'
-import { RType } from './constants'
-import { RClass } from './constants'
-import { QueryRecord } from './QueryRecord'
+import { BufferWrapper } from './BufferWrapper.js'
+import { RType } from './constants.js'
+import { RClass } from './constants.js'
+import { QueryRecord } from './QueryRecord.js'
 
 describe('QueryRecord', function () {
-  const queriesDir = path.resolve(__dirname, './../test-data/queries/')
+  const queriesDir = path.resolve(import.meta.dirname, './../test-data/queries/')
 
   function getFile(file) {
     const buffer = fs.readFileSync(queriesDir + '/' + file)

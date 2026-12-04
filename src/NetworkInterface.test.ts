@@ -1,5 +1,5 @@
 import { describe, it, beforeEach, afterEach, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import * as chai from 'chai'
 import * as dgram from 'dgram'
 import { expect } from 'chai'
@@ -9,13 +9,13 @@ import _ from 'lodash'
 
 chai.use(sinonChai)
 
-import { Packet } from './Packet'
-import { PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord'
-import { QueryRecord } from './QueryRecord'
-import { NetworkInterface } from './NetworkInterface'
+import { Packet } from './Packet.js'
+import { PTRRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
+import { QueryRecord } from './QueryRecord.js'
+import { NetworkInterface } from './NetworkInterface.js'
 
-import * as Fake from './test-mocks'
-import { Platform } from './Platform'
+import * as Fake from './test-mocks.js'
+import { Platform } from './Platform.js'
 import { Socket } from 'dgram'
 
 vi.useFakeTimers()

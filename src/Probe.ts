@@ -1,12 +1,12 @@
-import { Packet } from './Packet'
-import { QueryRecord } from './QueryRecord'
+import { Packet } from './Packet.js'
+import { QueryRecord } from './QueryRecord.js'
 import { EventEmitter } from 'node:events'
-import { RecordCollection } from './RecordCollection'
-import { TimerContainer } from './TimerContainer'
-import { sleep } from './sleep'
-import * as misc from './misc'
-import { NetworkInterface } from './NetworkInterface'
-import { ResourceRecord } from './ResourceRecord'
+import { RecordCollection } from './RecordCollection.js'
+import { TimerContainer } from './TimerContainer.js'
+import { sleep } from './sleep.js'
+import * as misc from './misc.js'
+import { NetworkInterface } from './NetworkInterface.js'
+import { ResourceRecord } from './ResourceRecord.js'
 
 let counter = 0
 const uniqueId = () => `id#${++counter}`

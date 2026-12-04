@@ -3,7 +3,7 @@ import { expect } from 'chai'
 
 import stripAnsi from 'strip-ansi'
 
-import * as hex from './hex'
+import * as hex from './hex.js'
 
 describe('hex', function () {
   describe('.view()', function () {

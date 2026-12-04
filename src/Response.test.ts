@@ -1,14 +1,14 @@
 import { describe, it, beforeEach, vi } from 'vitest'
-import { withDone } from './test-mocks'
+import { withDone } from './test-mocks.js'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import _ from 'lodash'
 
-import { Packet } from './Packet'
-import { ARecord, NSECRecord, PTRRecord, TXTRecord } from './ResourceRecord'
-import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response'
+import { Packet } from './Packet.js'
+import { ARecord, NSECRecord, PTRRecord, TXTRecord } from './ResourceRecord.js'
+import { GoodbyeResponse, MulticastResponse, UnicastResponse } from './Response.js'
 
-import * as Fake from './test-mocks'
+import * as Fake from './test-mocks.js'
 
 vi.useFakeTimers()
 
