@@ -4,14 +4,7 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 
 import { Packet } from './Packet.js'
-import {
-  AAAARecord,
-  ARecord,
-  NSECRecord,
-  ResourceRecord,
-  SRVRecord,
-  TXTRecord
-} from './ResourceRecord.js'
+import { AAAARecord, ARecord, NSECRecord, SRVRecord, TXTRecord } from './ResourceRecord.js'
 import { Probe } from './Probe.js'
 
 import * as Fake from './test-mocks.js'
@@ -275,22 +268,23 @@ describe('Probe', function () {
       expect(probe._recordsHaveConflict).to.have.been.calledWith([a], [A])
     })
 
-    it('should sort rrtype before comparing records', function () {
+    // RFC 6762 section 8.2.1: records are sorted by class, then type, then rdata
+    it('should sort by class, type and rdata before comparing records', function () {
       const probe = new Probe(intf, offswitch)
       sinon.stub(probe, '_recordsHaveConflict')
 
-      // fake records w/ easy rrtypes
-      const A1 = <ResourceRecord>(<unknown>{ name: 'A', rrtype: 1, hash: 'A1' })
-      const A2 = <ResourceRecord>(<unknown>{ name: 'A', rrtype: 2, hash: 'A2' })
-      const A3 = <ResourceRecord>(<unknown>{ name: 'A', rrtype: 3, hash: 'A3' })
+      const A1 = new ARecord({ name: 'A', address: '10.0.0.1' })
+      const A2 = new ARecord({ name: 'A', address: '10.0.0.2' })
+      const T = new TXTRecord({ name: 'A', txt: { data: '1' } })
 
       const incomingPacket = new Packet()
-      incomingPacket.setAuthorities([A1, A3, A2]) // <-- order
+      incomingPacket.setAuthorities([T, A2, A1]) // <-- order
 
-      probe.add([A2, A1])
+      probe.add([T, A2, A1])
       probe._onProbe(incomingPacket)
 
-      expect(probe._recordsHaveConflict).to.have.been.calledWith([A1, A2], [A1, A2, A3]) // <-- sorted
+      // two records of the same type are ordered by their rdata, not by arrival
+      expect(probe._recordsHaveConflict).to.have.been.calledWith([A1, A2, T], [A1, A2, T]) // <-- sorted
     })
 
     it('should deal with multiple groups / multiple names', function () {
@@ -377,6 +371,78 @@ describe('Probe', function () {
 
     it('should be false if incoming record is lexico equal', function () {
       expect(probe._recordsHaveConflict([X], [X])).to.be.false
+    })
+
+    // RFC 6762 section 8.2.1: the FIRST record pair that differs decides. These
+    // cases used to be decided by the last differing pair.
+    describe('with several records', function () {
+      const A_LOW = new ARecord({ name: 'A', address: '10.0.0.1' })
+      const A_HIGH = new ARecord({ name: 'A', address: '10.0.0.2' })
+      const AAAA_LOW = new AAAARecord({ name: 'A', address: '::1' })
+      const AAAA_HIGH = new AAAARecord({ name: 'A', address: 'ffff::9' })
+
+      it('should lose if the first difference is earlier, whatever the later ones say', function () {
+        // A differs first and ours is earlier (lost); AAAA differs later and ours is later
+        expect(probe._recordsHaveConflict([A_LOW, AAAA_HIGH], [A_HIGH, AAAA_LOW])).to.be.true
+      })
+
+      it('should win if the first difference is later, whatever the later ones say', function () {
+        // A differs first and ours is later (won); AAAA differs later and ours is earlier
+        expect(probe._recordsHaveConflict([A_HIGH, AAAA_LOW], [A_LOW, AAAA_HIGH])).to.be.false
+      })
+
+      // Checks every pair of non-empty record sets from a small pool against the
+      // rule of RFC 6762 section 8.2.1, written down independently: sets are
+      // compared as lists of ranks, the first difference decides, and the set
+      // that runs out first is the earlier one. Two hosts that both followed the
+      // old (last difference decides) rule would still agree with each other, so
+      // what matters is agreement with the RFC, which is what other
+      // implementations such as Avahi and Bonjour follow.
+      it('should agree with the RFC rule for all combinations of records', function () {
+        // ascending by class, type and rdata
+        const pool = [
+          A_LOW,
+          A_HIGH,
+          new TXTRecord({ name: 'A', txt: { data: '1' } }),
+          AAAA_LOW,
+          AAAA_HIGH
+        ]
+        for (let i = 0; i < pool.length - 1; i++) {
+          expect(pool[i].compare(pool[i + 1]), `pool order ${i}`).to.be.below(0)
+        }
+
+        const subsets: number[][] = []
+        for (let mask = 1; mask < 1 << pool.length; mask++) {
+          subsets.push(pool.map((_, i) => i).filter((i) => mask & (1 << i)))
+        }
+
+        // true if `ours` is the earlier list (this host lost)
+        const rfcLost = (ours: number[], theirs: number[]) => {
+          for (let i = 0; i < Math.max(ours.length, theirs.length); i++) {
+            if (ours[i] === undefined) return true
+            if (theirs[i] === undefined) return false
+            if (ours[i] !== theirs[i]) return ours[i] < theirs[i]
+          }
+          return false
+        }
+
+        for (const ours of subsets) {
+          for (const theirs of subsets) {
+            expect(
+              probe._recordsHaveConflict(
+                ours.map((i) => pool[i]),
+                theirs.map((i) => pool[i])
+              ),
+              `ours [${ours}] vs theirs [${theirs}]`
+            ).to.equal(rfcLost(ours, theirs))
+          }
+        }
+      })
+
+      it('should skip equal records and decide on the first difference', function () {
+        expect(probe._recordsHaveConflict([A_LOW, AAAA_LOW], [A_LOW, AAAA_HIGH])).to.be.true
+        expect(probe._recordsHaveConflict([A_LOW, AAAA_HIGH], [A_LOW, AAAA_LOW])).to.be.false
+      })
     })
   })
 

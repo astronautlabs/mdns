@@ -263,7 +263,7 @@ export class Probe extends EventEmitter {
     // Prep records:
     // - split into groups by record name
     // - uppercase name so they can be compared case-insensitively
-    // - sort record array by ascending rrtype
+    // - sort record array by class, then type, then rdata (RFC 6762 section 8.2.1)
     //
     // {
     //  'NAME1': [records],
@@ -292,11 +292,11 @@ export class Probe extends EventEmitter {
     })
 
     Object.keys(local).forEach((key) => {
-      local[key] = local[key].sort((a, b) => a.rrtype - b.rrtype)
+      local[key] = local[key].sort((a, b) => a.compare(b))
     })
 
     Object.keys(incoming).forEach((key) => {
-      incoming[key] = incoming[key].sort((a, b) => a.rrtype - b.rrtype)
+      incoming[key] = incoming[key].sort((a, b) => a.compare(b))
     })
 
     // Look for conflicts in each group of records. IE, if there are records
@@ -335,49 +335,35 @@ export class Probe extends EventEmitter {
   _recordsHaveConflict(records: ResourceRecord[], incomingRecords: ResourceRecord[]) {
     // [debug]: Checking for lexicographic conflicts with other probe:;
 
-    let hasConflict = false
-    const pairs: [ResourceRecord | undefined, ResourceRecord | undefined][] = []
-
+    // The first pair that differs decides. Returning from inside a forEach()
+    // callback would only skip to the next pair, so the LAST difference would
+    // win, which can give a different outcome than the other host computes.
     for (let i = 0; i < Math.max(records.length, incomingRecords.length); i++) {
-      pairs.push([records[i], incomingRecords[i]])
-    }
+      const record = records[i]
+      const incoming = incomingRecords[i]
 
-    pairs.forEach(([record, incoming]) => {
       // [debug]: Comparing: ${record}
       // [debug]:      with: ${incoming}
 
       // this probe has LESS records than other probe, this probe LOST
-      if (typeof record === 'undefined') {
-        hasConflict = true
-        return false // stop comparing
-      }
+      if (typeof record === 'undefined') return true
 
       // this probe has MORE records than other probe, this probe WON
-      if (typeof incoming === 'undefined') {
-        hasConflict = false
-        return false // stop comparing
-      }
+      if (typeof incoming === 'undefined') return false
 
       const comparison = record.compare(incoming)
 
       // record is lexicographically earlier than incoming, this probe LOST
-      if (comparison === -1) {
-        hasConflict = true
-        return false // stop comparing
-      }
+      if (comparison < 0) return true
 
       // record is lexicographically later than incoming, this probe WON
-      if (comparison === 1) {
-        hasConflict = false
-        return false // stop comparing
-      }
+      if (comparison > 0) return false
 
       // otherwise, if records are lexicographically equal, continue and
       // check the next record pair
-    })
+    }
 
-    // [debug]: Lexicographic conflict %s', (hasConflict) ? 'found' : 'not found;
-
-    return hasConflict
+    // all records are equal, there is no conflict
+    return false
   }
 }
