@@ -689,23 +689,26 @@ export class NetworkInterface extends EventEmitter {
       this._history.addEach([...packet.answers, ...packet.additionals])
     }
 
-    const done = callback && misc.after_n(callback, this._sockets.length)
+    // don't try to send to IPv4 on an IPv6 socket & vice versa
+    const sockets = this._sockets.filter((socket) => {
+      const family = socket.address().family
+      return !destination || (family === 'IPv4') === isIPv4(destination.address)
+    })
+
+    // a callback waits for the sockets that send, not for the ones skipped
+    if (!sockets.length) {
+      callback?.()
+      return
+    }
+
+    const done = callback && misc.after_n(callback, sockets.length)
     const buf = packet.toBuffer()
 
     // send packet on each socket
-    this._sockets.forEach((socket) => {
+    sockets.forEach((socket) => {
       const family = socket.address().family
       const port = destination ? destination.port : MDNS_PORT
       const address = destination ? destination.address : MDNS_ADDRESS[<'IPv4' | 'IPv6'>family]
-
-      // don't try to send to IPv4 on an IPv6 & vice versa
-      if (
-        (destination && family === 'IPv4' && !isIPv4(address)) ||
-        (destination && family === 'IPv6' && isIPv4(address))
-      ) {
-        //console.error(`[debug]: Mismatched sockets, (${family} to ${destination.address}), skipping`);
-        return
-      }
 
       // the outgoing list _should_ only have a few at any given time
       // but just in case, make sure it doesn't grow indefinitely

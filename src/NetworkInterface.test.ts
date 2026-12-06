@@ -926,6 +926,66 @@ describe('NetworkInterface', function () {
       expect(socket.send).to.not.have.been.called
     })
 
+    describe('on a dual-stack host', function () {
+      function dualStack() {
+        const { networkInterface, socket: v4 } = harness()
+        const v6 = Fake.Socket()
+        v6.address.returns(<any>{ family: 'IPv6' })
+        v6.send.yields()
+        ;(networkInterface as any)._sockets.push(v6)
+
+        const packet = new Packet()
+        packet.setQuestions([question])
+
+        return { networkInterface, v4, v6, packet }
+      }
+
+      it('should call back once the one matching socket has sent', function () {
+        const { networkInterface, v4, v6, packet } = dualStack()
+
+        networkInterface.send(packet, { address: '192.168.1.10', port: 5353 }, callback)
+
+        expect(v4.send).to.have.been.calledOnce
+        expect(v6.send).to.not.have.been.called
+        expect(callback).to.have.been.calledOnce
+      })
+
+      it('should call back for an IPv6 destination as well', function () {
+        const { networkInterface, v4, v6, packet } = dualStack()
+
+        networkInterface.send(packet, { address: 'fe80::1', port: 5353 }, callback)
+
+        expect(v6.send).to.have.been.calledOnce
+        expect(v4.send).to.not.have.been.called
+        expect(callback).to.have.been.calledOnce
+      })
+
+      it('should still wait for both sockets when sending to multicast', function () {
+        const { networkInterface, v4, v6, packet } = dualStack()
+        let finish: () => void = () => {}
+        v6.send.callsFake(<any>((...args: any[]) => (finish = args[5])))
+
+        networkInterface.send(packet, undefined, callback)
+
+        expect(v4.send).to.have.been.calledOnce
+        expect(callback).to.not.have.been.called
+        finish()
+        expect(callback).to.have.been.calledOnce
+      })
+    })
+
+    it('should call back when no socket matches the destination', function () {
+      const { networkInterface, socket } = harness()
+
+      const packet = new Packet()
+      packet.setQuestions([question])
+
+      networkInterface.send(packet, { address: '::1', port: 5353 }, callback)
+
+      expect(socket.send).to.not.have.been.called
+      expect(callback).to.have.been.calledOnce
+    })
+
     it('should send packet to multicast address', function () {
       const { networkInterface, socket } = harness()
 
