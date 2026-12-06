@@ -434,4 +434,12 @@ describe('Packet', () => {
       expect(new Packet(undefined, { address: 'fe80::1%wlan0' }).isLocal()).to.be.false
     })
   })
+
+  describe('with a compression pointer loop', () => {
+    it('should parse to an invalid packet instead of hanging', () => {
+      const query = Buffer.from('000000000001000000000000c00c00010001', 'hex')
+
+      expect(new Packet(query).isValid()).to.be.false
+    })
+  })
 })

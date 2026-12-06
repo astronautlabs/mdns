@@ -1,3 +1,6 @@
+// RFC 1035 3.1: a name, as length octets and labels with the root, is at most 255 octets
+const MAX_NAME_OCTETS = 255
+
 /**
  * Wraps a buffer for easier reading / writing without keeping track of offsets.
  * @class
@@ -192,28 +195,38 @@ export class BufferWrapper {
    */
   readFQDN() {
     const labels: string[] = []
-    let len: number
     let farthest: number | undefined
+    // the root label
+    let size = 1
 
-    while (this.remaining() >= 0 && (len = this.readUInt8())) {
-      // Handle dns compression. If the length is > 192, it means its a pointer.
-      // The pointer points to a previous position in the buffer to move to and
-      // read from. Pointer (a int16be) = 0xC000 + position
-      if (len < 192) {
+    // Each pointer must go to an earlier position than where the name, or the
+    // previous pointer, started reading (RFC 1035 4.1.4). The targets then
+    // strictly decrease, so following pointers always ends.
+    let limit = this.position
+
+    for (;;) {
+      const len = this.readUInt8()
+      if (!len) break
+
+      if (len < 0x40) {
+        size += len + 1
+        if (size > MAX_NAME_OCTETS) throw new Error('Name is longer than 255 octets')
         labels.push(this.readString(len))
-      } else {
-        const position = (len << 8) + this.readUInt8() - 0xc000
-
-        // If a pointer was found, keep track of the farthest position reached
-        // (the current position) before following the pointers so we can return
-        // to it later after following all the compression pointers
-        if (!farthest) farthest = this.position
-        this.seek(position)
+        continue
       }
+
+      if (len < 0xc0) throw new Error(`Reserved label type 0x${len.toString(16)}`)
+
+      const position = ((len & 0x3f) << 8) + this.readUInt8()
+      if (position >= limit) throw new Error('Name compression pointer does not point back')
+
+      // return here after following the pointers
+      if (farthest === undefined) farthest = this.position
+      limit = position
+      this.seek(position)
     }
 
-    // reset to correct position after following pointers (if any)
-    if (farthest) this.seek(farthest)
+    if (farthest !== undefined) this.seek(farthest)
 
     return labels.join('.') + '.' // + root label
   }
