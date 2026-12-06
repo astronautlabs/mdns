@@ -30,16 +30,12 @@ const TRANSIENT_SEND_ERRORS = new Set([
 ])
 
 /**
- * IP should be considered as internal when:
- * ::1 - IPv6  loopback
- * fc00::/8
- * fd00::/8
- * fe80::/8
- * 10.0.0.0    -> 10.255.255.255  (10/8 prefix)
- * 127.0.0.0   -> 127.255.255.255 (127/8 prefix)
- * 172.16.0.0  -> 172.31.255.255  (172.16/12 prefix)
- * 192.168.0.0 -> 192.168.255.255 (192.168/16 prefix)
+ * Whether a unicast response may go to this address (RFC 6762, section 11):
+ * loopback, link-local, the private ranges, or any address on a network one of
+ * the host's interfaces is directly attached to, whatever its range.
  *
+ * ::1, fe80::/10, fc00::/7
+ * 127.0.0.0/8, 169.254.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
  */
 function isLocal(ip: string) {
   // IPv6
@@ -48,7 +44,8 @@ function isLocal(ip: string) {
       /^::1$/.test(ip) ||
       /^fe80/i.test(ip) ||
       /^fc[0-9a-f]{2}/i.test(ip) ||
-      /^fd[0-9a-f]{2}/i.test(ip)
+      /^fd[0-9a-f]{2}/i.test(ip) ||
+      isOnLinkIPv6(ip)
     )
   }
 
@@ -57,9 +54,38 @@ function isLocal(ip: string) {
 
   return (
     parts[0] === 10 ||
+    parts[0] === 127 ||
     (parts[0] === 192 && parts[1] === 168) ||
-    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
+    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+    inSubnet(ipv4ToInt(ip), LINK_LOCAL) ||
+    isOnLinkIPv4(ip)
   )
+}
+
+/** The addresses of every interface of the host in one family. */
+function hostAddresses(family: 'IPv4' | 'IPv6') {
+  return Object.values(Platform.getNetworkInterfaces())
+    .flatMap((addrs) => addrs ?? [])
+    .filter((addr) => addr.family === family && addr.netmask)
+}
+
+/** Whether an IPv4 address is on a network the host is directly attached to. */
+function isOnLinkIPv4(ip: string) {
+  const target = ipv4ToInt(ip)
+
+  return hostAddresses('IPv4').some(({ address, netmask }) =>
+    inSubnet(target, { network: ipv4ToInt(address), mask: ipv4ToInt(netmask) })
+  )
+}
+
+/** Whether an IPv6 address is on a network the host is directly attached to. */
+function isOnLinkIPv6(ip: string) {
+  const target = ipv6ToBigInt(ip)
+
+  return hostAddresses('IPv6').some(({ address, netmask }) => {
+    const mask = ipv6ToBigInt(netmask)
+    return (target & mask) === (ipv6ToBigInt(address) & mask)
+  })
 }
 
 function isIPv4(ip: string) {
@@ -663,7 +689,7 @@ export class NetworkInterface extends EventEmitter {
     }
 
     if (destination && !isLocal(destination.address)) {
-      //console.error(`[debug]: Destination ${destination.address} not link-local, not sending`);
+      //console.error(`[debug]: Destination ${destination.address} not on a local network, not sending`);
       callback?.()
       return
     }

@@ -776,7 +776,11 @@ describe('NetworkInterface', function () {
       return { socket, networkInterface }
     }
 
-    beforeEach(() => sinon.resetHistory())
+    beforeEach(() => {
+      sinon.resetHistory()
+      // an earlier sinon.resetBehavior() also cleared the host's interfaces
+      ;(Platform.getNetworkInterfaces as sinon.SinonStub).returns(interfaceAddresses)
+    })
 
     it('should do nothing if not bound yet', function () {
       const { networkInterface, socket } = harness()
@@ -806,6 +810,67 @@ describe('NetworkInterface', function () {
       networkInterface.send(packet, { address: '7.7.7.7', port: 5353 }, callback)
 
       expect(socket.send).to.not.have.been.called
+    })
+
+    it('should send packet to a link-local or loopback destination', function () {
+      for (const address of ['169.254.7.7', '127.0.0.1']) {
+        const { networkInterface, socket } = harness()
+
+        const packet = new Packet()
+        packet.setQuestions([question])
+
+        networkInterface.send(packet, { address, port: 4321 }, callback)
+
+        expect(socket.send, address).to.have.been.called
+      }
+    })
+
+    describe('on a directly attached network outside the private ranges', function () {
+      const stub = Platform.getNetworkInterfaces as sinon.SinonStub
+
+      beforeEach(() =>
+        stub.returns(<any>{
+          ...interfaceAddresses,
+          Lab: [
+            { address: '192.0.2.1', netmask: '255.255.255.0', family: 'IPv4', internal: false },
+            {
+              address: '2001:db8:1::1',
+              netmask: 'ffff:ffff:ffff:ffff::',
+              family: 'IPv6',
+              internal: false
+            }
+          ]
+        })
+      )
+      afterEach(() => stub.returns(interfaceAddresses))
+
+      it('should send packet to an IPv4 destination on it', function () {
+        const { networkInterface, socket } = harness()
+
+        const packet = new Packet()
+        packet.setQuestions([question])
+
+        networkInterface.send(packet, { address: '192.0.2.77', port: 4321 }, callback)
+        expect(socket.send).to.have.been.calledOnce
+
+        // but not one just outside that network
+        networkInterface.send(packet, { address: '192.0.3.77', port: 4321 }, callback)
+        expect(socket.send).to.have.been.calledOnce
+      })
+
+      it('should send packet to an IPv6 destination on it', function () {
+        const { networkInterface, socket } = harness()
+        socket.address.returns(<any>{ family: 'IPv6' })
+
+        const packet = new Packet()
+        packet.setQuestions([question])
+
+        networkInterface.send(packet, { address: '2001:db8:1::77', port: 4321 }, callback)
+        expect(socket.send).to.have.been.calledOnce
+
+        networkInterface.send(packet, { address: '2001:db8:2::77', port: 4321 }, callback)
+        expect(socket.send).to.have.been.calledOnce
+      })
     })
 
     it('should send packet to given destination', function () {
