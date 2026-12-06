@@ -825,6 +825,32 @@ describe('NetworkInterface', function () {
       }
     })
 
+    it('should not send packet to a private IPv4 destination on no attached network', function () {
+      // the host is on 192.168.1.0/24 only (see interfaceAddresses)
+      for (const address of ['10.1.2.3', '172.20.0.5', '192.168.99.9']) {
+        const { networkInterface, socket } = harness()
+
+        const packet = new Packet()
+        packet.setQuestions([question])
+
+        networkInterface.send(packet, { address, port: 4321 }, callback)
+
+        expect(socket.send, address).to.not.have.been.called
+      }
+    })
+
+    it('should not send packet to a unique local IPv6 destination on no attached network', function () {
+      const { networkInterface, socket } = harness()
+      socket.address.returns(<any>{ family: 'IPv6' })
+
+      const packet = new Packet()
+      packet.setQuestions([question])
+
+      networkInterface.send(packet, { address: 'fd00:1::5', port: 4321 }, callback)
+
+      expect(socket.send).to.not.have.been.called
+    })
+
     describe('on a directly attached network outside the private ranges', function () {
       const stub = Platform.getNetworkInterfaces as sinon.SinonStub
 

@@ -31,35 +31,22 @@ const TRANSIENT_SEND_ERRORS = new Set([
 
 /**
  * Whether a unicast response may go to this address (RFC 6762, section 11):
- * loopback, link-local, the private ranges, or any address on a network one of
- * the host's interfaces is directly attached to, whatever its range.
+ * loopback, link-local, or any address on a network one of the host's
+ * interfaces is directly attached to. A querier elsewhere has to discard our
+ * response anyway, so a private range alone (10/8, fc00::/7, ...) is not enough.
  *
- * ::1, fe80::/10, fc00::/7
- * 127.0.0.0/8, 169.254.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+ * ::1, fe80::/10, 127.0.0.0/8, 169.254.0.0/16, directly attached networks
  */
 function isLocal(ip: string) {
   // IPv6
   if (~ip.indexOf(':')) {
-    return (
-      /^::1$/.test(ip) ||
-      /^fe80/i.test(ip) ||
-      /^fc[0-9a-f]{2}/i.test(ip) ||
-      /^fd[0-9a-f]{2}/i.test(ip) ||
-      isOnLinkIPv6(ip)
-    )
+    return /^::1$/.test(ip) || /^fe80/i.test(ip) || isOnLinkIPv6(ip)
   }
 
   // IPv4
-  const parts = ip.split('.').map((n) => parseInt(n, 10))
+  const target = ipv4ToInt(ip)
 
-  return (
-    parts[0] === 10 ||
-    parts[0] === 127 ||
-    (parts[0] === 192 && parts[1] === 168) ||
-    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-    inSubnet(ipv4ToInt(ip), LINK_LOCAL) ||
-    isOnLinkIPv4(ip)
-  )
+  return inSubnet(target, LOOPBACK) || inSubnet(target, LINK_LOCAL) || isOnLinkIPv4(ip)
 }
 
 /** The addresses of every interface of the host in one family. */
@@ -104,6 +91,9 @@ interface Subnet {
 
 // Link-local hosts (no DHCP, direct cable) can sit on any interface.
 const LINK_LOCAL: Subnet = { network: ipv4ToInt('169.254.0.0'), mask: ipv4ToInt('255.255.0.0') }
+
+// The host itself, whatever loopback address it is reached on.
+const LOOPBACK: Subnet = { network: ipv4ToInt('127.0.0.0'), mask: ipv4ToInt('255.0.0.0') }
 
 function inSubnet(ip: number, { network, mask }: Subnet) {
   return (ip & mask) >>> 0 === (network & mask) >>> 0
