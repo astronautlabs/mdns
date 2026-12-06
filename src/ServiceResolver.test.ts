@@ -148,6 +148,21 @@ describe('ServiceResolver', () => {
     )
   })
 
+  describe('#_sendReissueQuery()', () => {
+    // A one-shot query that nobody answers (the device is gone, which is the
+    // reason for reissuing) must give up by itself, otherwise it would stay
+    // registered on the interface until the resolver stops.
+    it('should send a one-shot query that times out', () => {
+      const { resolver, query } = harness()
+
+      resolver._sendReissueQuery([{ name: target, rrtype: RType.A } as any])
+
+      expect(query.continuous).to.have.been.calledWith(false)
+      expect(query.setTimeout).to.have.been.calledWith(2000)
+      expect(query.start).to.have.been.called
+    })
+  })
+
   describe('#_onReissue()', () => {
     it('should ignore irrelevant records', () => {
       const { resolver } = harness()

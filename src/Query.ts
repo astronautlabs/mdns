@@ -302,10 +302,12 @@ export class Query extends EventEmitter {
     if (this._isStopped) return
 
     const incomingRecords = [...packet.answers, ...packet.additionals]
+    let answered = false
 
     incomingRecords.forEach((record) => {
       this._questions.forEach((question) => {
         if (!record.canAnswer(question)) return
+        answered = true
         // [debug]: Answer found in response (Query ${this._id}): \n${record}
 
         // If the answer is unique (meaning there is only one answer), don't need
@@ -324,9 +326,13 @@ export class Query extends EventEmitter {
       })
     })
 
-    // Non-continuous queries get shut down after first response, answers or not.
+    // Non-continuous queries get shut down after the first response that answers
+    // one of their questions (RFC 6762 section 5.1). A packet that answers
+    // something else, which is common on a busy network, must not end the query:
+    // stopping also clears the timeout timer, so neither 'answer' nor 'timeout'
+    // would ever be emitted and a pending resolve() would never settle.
     // Queries that have had all questions answered get shut down now too.
-    if (!this._isContinuous || !this._questions.size) this.stop()
+    if ((!this._isContinuous && answered) || !this._questions.size) this.stop()
   }
 
   /**

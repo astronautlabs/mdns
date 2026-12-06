@@ -391,7 +391,28 @@ describe('Query', () => {
       })
     )
 
-    it('should stop on first answer if query is non continuous', () => {
+    it('should stop on the first answer to one of its questions if query is non continuous', () => {
+      const networkInterface = Fake.NetworkInterface()
+      const offswitch = Fake.EventEmitter()
+      networkInterface.cache = new ExpiringRecordCollection()
+
+      const query = new Query(networkInterface, offswitch)
+      sinon.stub(query, 'stop')
+
+      const packet = new Packet()
+      packet.setAnswers([new PTRRecord({ name: 'Something' })])
+
+      query.continuous(false)
+      query.add({ name: 'Something' })
+      ;(query as any)._onAnswer(packet)
+
+      expect(query.stop).to.have.been.called
+    })
+
+    // RFC 6762 section 5.1: a one-shot query is over when it got an answer, not
+    // when any packet shows up. Otherwise the timeout timer is cleared by stop()
+    // and neither 'answer' nor 'timeout' is ever emitted.
+    it('should not stop on a packet that answers nothing if query is non continuous', () => {
       const networkInterface = Fake.NetworkInterface()
       const offswitch = Fake.EventEmitter()
       networkInterface.cache = new ExpiringRecordCollection()
@@ -406,7 +427,27 @@ describe('Query', () => {
       query.add({ name: 'Somthing' })
       ;(query as any)._onAnswer(packet)
 
-      expect(query.stop).to.have.been.called
+      expect(query.stop).to.not.have.been.called
+    })
+
+    it('should still time out after an unrelated packet if query is non continuous', () => {
+      const networkInterface = Fake.NetworkInterface()
+      const offswitch = Fake.EventEmitter()
+      networkInterface.cache = new ExpiringRecordCollection()
+
+      const query = new Query(networkInterface, offswitch)
+      const onTimeout = sinon.spy()
+      query.on('timeout', onTimeout)
+
+      query.continuous(false).setTimeout(2000).add({ name: 'wanted.local.' }).start()
+      vi.advanceTimersByTime(200) // initial delay is over, the timeout timer runs
+
+      const packet = new Packet()
+      packet.setAnswers([new PTRRecord({ name: 'other.local.' })])
+      ;(query as any)._onAnswer(packet)
+      vi.advanceTimersByTime(5000)
+
+      expect(onTimeout).to.have.been.calledOnce
     })
 
     it('should stop if all questions were answered', () => {

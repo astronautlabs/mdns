@@ -12,6 +12,9 @@ import { NetworkInterface } from './NetworkInterface.js'
 import { Packet } from './Packet.js'
 import { Service } from './Service.js'
 
+// How long a one-shot reissue query waits for an answer before it is dropped
+const REISSUE_TIMEOUT = 2000
+
 type ReissueRecord = Pick<ResourceRecord, 'name' | 'rrtype'>
 
 /**
@@ -513,6 +516,7 @@ export class ServiceResolver extends StateMachine {
 
     this.createQuery()
       .continuous(false) // only send query once, don't need repeats
+      .setTimeout(REISSUE_TIMEOUT) // give up if nobody answers, so the query is not kept forever
       .ignoreCache(true) // ignore cache, trying to renew this record
       .add(questions)
       .start()
